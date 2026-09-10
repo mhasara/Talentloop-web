@@ -1,0 +1,111 @@
+import { useAuth } from './components/auth/AuthContext';
+import { LoginButton } from './components/auth/LoginButton';
+import { LogoutButton } from './components/auth/LogoutButton';
+import { Navigate, Route, Routes } from 'react-router-dom';
+import { DashboardPage } from './pages/DashboardPage';
+import { AuthCallbackPage } from './pages/auth/AuthCallbackPage';
+import { SetPasswordPage } from './pages/auth/SetPasswordPage';
+import { StaffAccountsPage } from './pages/hr/StaffAccountsPage';
+import { ProtectedRoute } from './routes/ProtectedRoute';
+import { RoleRoute } from './routes/RoleRoute';
+
+function Brand() {
+  return (
+    <div className="brand" aria-label="TalentLoop">
+      <span className="brand-mark" aria-hidden="true">
+        <span />
+        <span />
+      </span>
+      <span>TalentLoop</span>
+    </div>
+  );
+}
+
+function LoginPage() {
+  const { profile, user } = useAuth();
+  if (user) return <Navigate to={profile ? `/${profile.role.toLowerCase()}` : '/access-denied'} replace />;
+  return (
+    <main className="auth-page">
+      <section className="auth-story">
+        <Brand />
+        <div className="story-copy">
+          <span className="eyebrow">Workforce intelligence</span>
+          <h1>Build the team you already believe in.</h1>
+          <p>
+            
+          </p>
+          <div className="decision-row" aria-label="TalentLoop decision paths">
+            <span><i className="dot dot-build" />Build</span>
+            <span><i className="dot dot-move" />Move</span>
+            <span><i className="dot dot-hire" />Hire</span>
+          </div>
+        </div>
+        <p className="story-note"></p>
+      </section>
+
+      <section className="auth-panel">
+        <div className="mobile-brand"><Brand /></div>
+        <div className="login-card">
+          <span className="secure-label">
+            <span aria-hidden="true">◇</span> Secure staff access
+          </span>
+          <h2>Welcome back</h2>
+          <p className="login-intro"></p>
+          <LoginButton />
+          <p className="candidate-help">
+            
+          </p>
+        </div>
+        <p className="panel-footer"></p>
+      </section>
+    </main>
+  );
+}
+
+function AccessDenied() {
+  const { profile, profileError, user } = useAuth();
+  if (profile) return <Navigate to={`/${profile.role.toLowerCase()}`} replace />;
+  return (
+    <main className="access-page">
+      <Brand />
+      <div className="access-card"><span className="status-icon">!</span><h1>Access unavailable</h1><p>{profileError ?? 'Your role does not permit access to this page.'}</p>{user && <LogoutButton />}</div>
+    </main>
+  );
+}
+
+function HomeRedirect() {
+  const { profile } = useAuth();
+  return <Navigate to={profile ? `/${profile.role.toLowerCase()}` : '/access-denied'} replace />;
+}
+
+function App() {
+  const { isLoading } = useAuth();
+
+  if (isLoading) {
+    return (
+      <main className="loading-screen">
+        <Brand />
+        <span className="loader" aria-label="Loading authentication" />
+      </main>
+    );
+  }
+
+  return (
+    <Routes>
+      <Route path="/login" element={<LoginPage />} />
+      <Route path="/auth/callback" element={<AuthCallbackPage />} />
+      <Route path="/set-password" element={<SetPasswordPage />} />
+      <Route path="/reset-password" element={<Navigate to="/set-password" replace />} />
+      <Route path="/access-denied" element={<AccessDenied />} />
+      <Route element={<ProtectedRoute />}>
+        <Route index element={<HomeRedirect />} />
+        <Route element={<RoleRoute allow={['HR']} />}><Route path="/hr" element={<DashboardPage role="HR" />} /><Route path="/hr/staff" element={<StaffAccountsPage />} /></Route>
+        <Route element={<RoleRoute allow={['RECRUITER']} />}><Route path="/recruiter" element={<DashboardPage role="RECRUITER" />} /></Route>
+        <Route element={<RoleRoute allow={['EMPLOYEE']} />}><Route path="/employee" element={<DashboardPage role="EMPLOYEE" />} /></Route>
+      </Route>
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
+  );
+}
+
+export default App;
