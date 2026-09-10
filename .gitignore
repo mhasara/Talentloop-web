@@ -15,6 +15,9 @@ dist-ssr
 .env.*
 !.env.example
 .supabase
+supabase/.temp
+.agents
+skills-lock.json
 
 # Editor directories and files
 .vscode/*
