@@ -13,7 +13,7 @@ export function UserProfile() {
         {(user.user_metadata.full_name ?? user.email ?? 'U').charAt(0).toUpperCase()}
       </span>
       <span>
-        <strong>{user.user_metadata.full_name ?? 'TalentLoop user'}</strong>
+        <strong>{user.user_metadata.full_name ?? 'Recruitment System user'}</strong>
         <small>{user.email}</small>
       </span>
     </div>

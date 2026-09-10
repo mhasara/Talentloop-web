@@ -9,7 +9,7 @@ export function DashboardLayout({ children }: PropsWithChildren) {
   return (
     <div className="app-shell">
       <aside className="sidebar">
-        <div className="sidebar-brand"><span className="mini-mark">∞</span> TalentLoop</div>
+        <div className="sidebar-brand"><span className="mini-mark">∞</span> Recruitment System</div>
         <nav>
           <NavLink to={`/${profile?.role.toLowerCase()}`}>Overview</NavLink>
           {profile?.role === 'HR' && <NavLink to="/hr/staff">Staff accounts</NavLink>}

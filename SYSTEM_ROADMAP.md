@@ -1,4 +1,4 @@
-# TalentLoop Implementation Roadmap
+# Recruitment System Implementation Roadmap
 
 Each phase must pass functional, authorization and RLS tests before the next phase begins.
 

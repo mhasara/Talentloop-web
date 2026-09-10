@@ -46,7 +46,7 @@ export function AuthCallbackPage() {
 
   return (
     <main className="auth-action-page">
-      <div className="auth-action-brand"><span className="mini-mark">∞</span> TalentLoop</div>
+      <div className="auth-action-brand"><span className="mini-mark">∞</span> Recruitment System</div>
       <section className="auth-action-card">
         {error ? <><span className="action-symbol action-error">!</span><h1>We couldn’t open this invitation</h1><p>{error}</p><a className="primary-link" href="/login">Return to sign in</a></> : <><span className="calm-loader" /><h1>Preparing your workspace</h1><p>We’re securely confirming your invitation. This should only take a moment.</p></>}
       </section>

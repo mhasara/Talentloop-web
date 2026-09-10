@@ -28,11 +28,11 @@ export function SetPasswordPage() {
 
   return (
     <main className="auth-action-page">
-      <div className="auth-action-brand"><span className="mini-mark">∞</span> TalentLoop</div>
+      <div className="auth-action-brand"><span className="mini-mark">∞</span> Recruitment System</div>
       <section className="auth-action-card password-card">
         <span className="secure-label">Secure account setup</span>
         <h1>Create your password</h1>
-        <p>Welcome{profile?.full_name ? `, ${profile.full_name}` : ''}. Choose a strong password to finish setting up your TalentLoop account.</p>
+        <p>Welcome{profile?.full_name ? `, ${profile.full_name}` : ''}. Choose a strong password to finish setting up your Recruitment System account.</p>
         <form className="action-form" onSubmit={(event) => void submit(event)}>
           <label>Password<input type="password" autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} required minLength={12} /></label>
           <small>Use 12 or more characters. A unique passphrase works well.</small>

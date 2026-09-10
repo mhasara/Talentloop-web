@@ -77,14 +77,14 @@ export function AuthProvider({ children }: PropsWithChildren) {
           setProfile(null);
           const databaseSetupMissing = ['42P01', '42501', 'PGRST205'].includes(profileLoadError.code ?? '');
           setProfileError(databaseSetupMissing
-            ? 'The staff database setup is incomplete. Apply the TalentLoop Supabase migration, then try again.'
+            ? 'The staff database setup is incomplete. Apply the Recruitment System Supabase migration, then try again.'
             : 'Your staff profile could not be loaded. Contact HR.');
         } else if (!data) {
           setProfile(null);
-          setProfileError('This account has no TalentLoop staff access. Contact HR.');
+          setProfileError('This account has no Recruitment System staff access. Contact HR.');
         } else if (!data.is_active) {
           setProfile(null);
-          setProfileError('This TalentLoop account is inactive. Contact HR.');
+          setProfileError('This Recruitment System account is inactive. Contact HR.');
         } else {
           setProfile(data as StaffProfile);
           setProfileError(null);

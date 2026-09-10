@@ -11,12 +11,12 @@ import { RoleRoute } from './routes/RoleRoute';
 
 function Brand() {
   return (
-    <div className="brand" aria-label="TalentLoop">
+    <div className="brand" aria-label="Recruitment System">
       <span className="brand-mark" aria-hidden="true">
         <span />
         <span />
       </span>
-      <span>TalentLoop</span>
+      <span>Recruitment System</span>
     </div>
   );
 }
@@ -34,7 +34,7 @@ function LoginPage() {
           <p>
             
           </p>
-          <div className="decision-row" aria-label="TalentLoop decision paths">
+          <div className="decision-row" aria-label="Recruitment System decision paths">
             <span><i className="dot dot-build" />Build</span>
             <span><i className="dot dot-move" />Move</span>
             <span><i className="dot dot-hire" />Hire</span>
