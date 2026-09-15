@@ -16,7 +16,7 @@ type AuthContextValue = {
   resetPassword: (email: string) => Promise<void>;
 };
 
-export type AppRole = 'HR' | 'RECRUITER' | 'EMPLOYEE';
+export type AppRole = 'SUPER_ADMIN' | 'HR_MANAGER' | 'RECRUITER' | 'HIRING_MANAGER' | 'INTERVIEWER' | 'EMPLOYEE';
 
 export type StaffProfile = {
   user_id: string;
@@ -78,13 +78,13 @@ export function AuthProvider({ children }: PropsWithChildren) {
           const databaseSetupMissing = ['42P01', '42501', 'PGRST205'].includes(profileLoadError.code ?? '');
           setProfileError(databaseSetupMissing
             ? 'The staff database setup is incomplete. Apply the Recruitment System Supabase migration, then try again.'
-            : 'Your staff profile could not be loaded. Contact HR.');
+            : 'Your staff profile could not be loaded. Contact your administrator.');
         } else if (!data) {
           setProfile(null);
-          setProfileError('This account has no Recruitment System staff access. Contact HR.');
+          setProfileError('This account has no Recruitment System staff access. Contact your administrator.');
         } else if (!data.is_active) {
           setProfile(null);
-          setProfileError('This Recruitment System account is inactive. Contact HR.');
+          setProfileError('This Recruitment System account is inactive. Contact your administrator.');
         } else {
           setProfile(data as StaffProfile);
           setProfileError(null);
@@ -94,8 +94,29 @@ export function AuthProvider({ children }: PropsWithChildren) {
       });
 
     return () => { ignore = true; };
-  }, [session?.user.id]);
+  }, [session]);
   /* oxlint-enable react/set-state-in-effect */
+
+  useEffect(() => {
+    const userId = session?.user.id;
+    if (!userId) return;
+    let ignore = false;
+    async function refreshAccess() {
+      const { data, error: refreshError } = await supabase.from('staff_profiles').select('user_id,email,full_name,role,is_active').eq('user_id', userId).maybeSingle();
+      if (ignore) return;
+      if (refreshError || !data?.is_active) {
+        setProfile(null);
+        setProfileError('Account access is unavailable. Contact your administrator.');
+      } else {
+        setProfile(data as StaffProfile);
+        setProfileError(null);
+      }
+    }
+    const timer = window.setInterval(() => void refreshAccess(), 30000);
+    const onFocus = () => void refreshAccess();
+    window.addEventListener('focus', onFocus);
+    return () => { ignore = true; window.clearInterval(timer); window.removeEventListener('focus', onFocus); };
+  }, [session?.user.id]);
 
   const isLoading = isAuthLoading
     || isProfileLoading

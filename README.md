@@ -1,101 +1,136 @@
-# Recruitment System Web
+﻿# Recruitment System — Administration
 
-Recruitment System uses React, TypeScript and Vite with Supabase Authentication and PostgreSQL RLS.
+React + TypeScript + Vite is the staff interface. Supabase Auth verifies identity; the active `staff_profiles` row determines the role. Users see Admin, HR, Recruiter, Hiring Manager, Interviewer and Employee. The stable database values for the first two are `SUPER_ADMIN` and `HR_MANAGER`; the UI intentionally labels and routes them as Admin (`/admin`) and HR (`/hr`). Candidates are public actors without staff Auth accounts.
 
-## Authentication architecture
+## Admin and HR separation
 
-- `HR`, `RECRUITER` and post-hire `EMPLOYEE` users authenticate with Supabase email/password sessions.
-- Candidates do not have authenticated staff accounts. Candidate status access uses a separate application reference and verified email OTP flow.
-- The browser receives only the Supabase project URL and publishable/anonymous key. These are safe to expose only when RLS is enabled and correctly tested.
-- The Supabase service-role key is server-only. HR account provisioning, account disabling, role changes and onboarding operations must run in an Edge Function that independently verifies the caller is an active HR user and writes an audit record.
-- Passwords are handled only by Supabase Authentication. HR should invite users to set a password or trigger a password-reset email; Recruitment System must never store or display plaintext passwords.
+- **Admin** owns system configuration, users, roles, access, audit, integrations, retention controls and operational administration.
+- **HR** owns workforce requests, explainable BUILD/MOVE/HIRE review, hiring approvals, skill gaps, internal mobility, onboarding, compliance and recruitment performance.
+- Both use the shared `/login` page with a company email. Supabase verifies identity, then the active profile role selects `/admin` or `/hr`.
+- HR cannot access Admin routes or account/configuration mutations. Admin does not receive HR employment-decision authority merely because it administers the system.
 
-Supabase Authentication verifies credentials and issues short-lived JWT access tokens plus refresh tokens. The Supabase client restores and refreshes the browser session. PostgreSQL receives the JWT identity as `auth.uid()`, and RLS policies use that identity plus `staff_profiles.role` to decide which rows may be accessed. Authentication proves who the user is; RLS and server authorization decide what that user may do.
+## Implemented admin scope
 
-## Files
+- `/admin`: live account and configuration counts, setup actions and recent audit activity.
+- `/admin/users`: secure invitations, role assignment, activation/suspension, name search, role/status filters and pagination.
+- `/admin/departments`: create, edit, search, archive and restore department directory entries.
+- `/admin/workflows`: ordered recruitment stages with validated deadlines; templates only.
+- `/admin/automation`: Trigger → Condition → Action policy configuration. Only reminders, tasks and HR escalation are permitted.
+- `/admin/retention`: record-domain review periods, with no automatic deletion.
+- `/admin/agents`: supported assistance policies with compulsory human review; no provider execution.
+- `/admin/audit-logs`: immutable account/configuration history with action filtering and pagination.
 
-- `src/lib/supabase.ts` creates the single browser Supabase client.
-- `src/components/auth/AuthContext.tsx` restores sessions and exposes sign-in/sign-out state.
-- `src/components/auth/` contains the staff login and profile controls.
-- `supabase/migrations/202609100001_staff_auth.sql` creates staff roles, profiles, audit logs and initial RLS.
+Only active Admin accounts (stored internally as `SUPER_ADMIN`) can access these admin modules. Other roles retain separate workspaces. Employee invitations and transitions into EMPLOYEE are blocked until a verified hiring handoff exists. Existing employee identities and activation/suspension remain supported.
 
-## Environment variables
+This is an incremental platform build, not the completed recruitment platform. The first HR AI capability-request workflow is implemented locally; vacancy execution, candidate intake, employee matching, onboarding execution, scheduled automation, retention enforcement and hiring analytics remain incomplete. AI recommendations do not make employment decisions.
 
-Copy `.env.example` to `.env` and replace the placeholders:
+## Architecture and exact files
+
+- `src/App.tsx`: protected routes, including the five configuration workspaces.
+- `src/components/auth/AuthContext.tsx`: session and active profile refresh.
+- `src/components/layout/DashboardLayout.tsx`: role-aware navigation and responsive staff shell.
+- `src/lib/admin.ts`: typed configuration records, module metadata and mutation RPC adapter.
+- `src/pages/admin/AdminDashboardPage.tsx`: live overview and action links.
+- `src/pages/admin/StaffAccountsPage.tsx`: account administration through the Edge Function.
+- `src/pages/admin/ConfigurationPage.tsx`: validated forms, remote search/pagination, archive/restore and edit conflict handling.
+- `src/pages/admin/AuditLogsPage.tsx`: filtered, paginated audit history.
+- `src/index.css`: responsive administration styles and keyboard focus states.
+- `src/pages/hr/HRDashboardPage.tsx`: dedicated task-oriented HR workspace, separate from system administration.
+- `src/pages/hr/HRAICapabilityPage.tsx`: HR capability form, explainable AI result and mandatory human-decision form.
+- `src/pages/hr/HRCapabilitiesPage.tsx`: live HR work queue with status filters, skill context, recommendation summaries and retry actions.
+- `src/pages/hr/HROperationsPages.tsx`: policy register, approval queue, pipeline health, analytics and aggregate-only AI briefing workspaces.
+- `supabase/functions/hr-insights-agent/index.ts`: produces structured HR operational insights from aggregate counts only.
+- `supabase/migrations/202609150002_hr_operations.sql`: HR policies, approvals, recruiter-owned pipeline cases, reporting RPC, insight runs, RLS and audit controls.
+- `tests/hr-operations.mjs`: policy ownership, decision separation, recruiter pipeline ownership, SLA reporting and audit tests.
+- `supabase/functions/hr-capability-agent/index.ts`: authenticates active HR, rate-limits through PostgreSQL, sends de-identified capability data to Groq and validates strict JSON.
+- `supabase/migrations/202609150001_hr_capability_ai.sql`: capability requirements, skills, AI runs, decisions, RLS, secured RPCs and audit trail.
+- `tests/hr-capability-ai.mjs`: HR authorization, validation, RLS, rate limit, result contract and human-decision tests.
+- `supabase/functions/manage-staff-user/index.ts`: verifies Auth identity and active Admin role before invoking the Admin API or staff-update RPC.
+- `supabase/migrations/202609140001_admin_configuration.sql`: configuration table, indexes, RLS, validated mutation RPC, transactional auditing and employee-provisioning guard.
+- `tests/admin-security.mjs`: account permissions and transactional audit checks.
+- `tests/admin-configuration.mjs`: configuration authorization, validation, edit conflicts, archive/restore and audit rollback checks.
+
+`admin_configuration` stores versioned setup records (UUID, kind, name, description, validated settings, archive state, creator and timestamps). Its JSON settings are strictly validated by kind and reject unknown properties. Department entries currently form a setup directory; future employee/vacancy relations need domain tables and foreign keys. Workflow stages are versioned template settings, not application stage-history records.
+
+## Security model
+
+The browser reads through Supabase RLS using its public key and staff session. It cannot directly insert, update or delete configuration, profiles or audit rows. The configuration RPC derives the actor from `auth.uid()`, rechecks active Admin authorization, validates inputs, rejects stale versions and records the change and audit event in one transaction. It serializes against account suspension/demotion. All SECURITY DEFINER functions use an empty search path and qualified relations.
+
+Account administration remains in the Edge Function with the service-role key confined to the server. Self-demotion and self-suspension are prohibited. Invitations contain setup links, never plaintext passwords. A failed profile insert attempts cleanup of the newly created Auth identity; Auth and PostgreSQL cannot share a transaction, and email delivery cannot be rolled back. Failed cleanup needs operational follow-up. Login events and denied operations are not currently copied into the application audit table.
+
+Configuration descriptions must not contain credentials. Store provider credentials using Supabase Edge Function secrets. There is no browser form for entering integration secrets.
+
+See [Supabase RLS guidance](https://supabase.com/docs/guides/database/postgres/row-level-security) and [Admin invitations](https://supabase.com/docs/reference/javascript/auth-admin-inviteuserbyemail).
+
+## Environment
+
+Frontend `talentloop-web/.env`:
 
 ```env
 VITE_SUPABASE_URL=https://your-project-ref.supabase.co
-VITE_SUPABASE_ANON_KEY=your-publishable-anon-key
+VITE_SUPABASE_ANON_KEY=your-public-anon-key
 ```
 
-Never add `SUPABASE_SERVICE_ROLE_KEY` to a variable prefixed with `VITE_`.
+No new frontend environment variables are required. Never add a service-role key to a VITE variable.
 
-## Setup and testing
+Edge Function secrets:
 
-1. Create or select a Supabase project and enable email/password authentication.
-2. Apply the SQL migration with the Supabase CLI or SQL editor.
-3. Create the first HR user in the Supabase dashboard, then insert its normalized email and Auth user UUID into `staff_profiles` with role `HR`.
-4. Set the two frontend environment variables.
-5. Run `npm install`, `npm run lint`, and `npm run build`.
-6. Verify a valid HR user can sign in and sign out, invalid credentials show an error, and a user without a `staff_profiles` row cannot access protected business data.
-7. Before implementing business modules, test RLS with HR, Recruiter, Employee, anonymous and inactive-user sessions.
+```env
+ALLOWED_ORIGIN=http://localhost:5173
+INVITATION_MODE=email
+GROQ_API_KEY=your-groq-api-key
+GROQ_MODEL=openai/gpt-oss-20b
+```
 
-## Deploy HR staff administration
+Set ALLOWED_ORIGIN to the exact deployed frontend origin in production. INVITATION_MODE can be `email` or `link` (the current default). Supabase supplies SUPABASE_URL, SUPABASE_ANON_KEY and SUPABASE_SERVICE_ROLE_KEY server-side. Use custom SMTP before relying on production invitation delivery.
 
-The HR account screen calls a server-side Edge Function. Deploy it after linking the project:
+Keep `GROQ_API_KEY` only in Supabase Edge Function secrets—never in `.env`, a `VITE_` variable, source control or the browser. HR should enter business capability information only, without candidate/employee names or sensitive personal data. The configured model must support Groq strict structured outputs.
+
+In Supabase Authentication URL Configuration, allow the frontend callback `/auth/callback?next=/set-password`. Password resets use the same setup callback. Disable public staff signup in Supabase Auth settings; staff accounts are invited by the administrator.
+
+## Managing Supabase
+
+Work from `C:\Users\DELL\Desktop\Recruitment System\talentloop-web`:
 
 ```powershell
-npx supabase functions deploy manage-staff-user
-npx supabase secrets set ALLOWED_ORIGIN=http://localhost:5173
+npx supabase migration list --linked
+npx supabase db push --linked --dry-run
+npx supabase db push --linked
+npx supabase functions deploy manage-staff-user --use-api
+npx supabase functions deploy hr-capability-agent --use-api
+npm run dev
 ```
 
-For production, set `ALLOWED_ORIGIN` to the exact deployed frontend origin. Supabase automatically provides the function with its project URL and server keys; never place those server keys in the Vite environment.
+Use migrations for schema changes, Authentication for invitation/SMTP/redirect settings, Edge Functions for server deployments/secrets/logs, and the SQL editor for authorized operational diagnostics. Manage ordinary staff and configuration through `/admin` so permission checks and audit events run consistently.
 
-## Invitation redirect and email setup
+The existing linked project already contained the three original migrations. The 202609140001 migration is additive; existing accounts and audits are preserved. Do not replay old migrations manually over existing tables.
 
-In the hosted Supabase Dashboard, open **Authentication → URL Configuration** and set:
+On 2026-09-14, migration `202609140001` was applied to the existing linked project and `manage-staff-user` was redeployed. Hosted anonymous probes confirmed that configuration reads, configuration RPC mutations and staff-function calls are rejected. No test invitations were sent to hosted accounts.
 
-```text
-Site URL: http://localhost:5173
-Redirect URL: http://localhost:5173/auth/callback
-```
+For a fresh installation, apply `202609100001_staff_auth.sql`, create the first Auth identity via the Supabase dashboard and insert its initial `HR` bootstrap profile using trusted SQL, then apply the remaining migrations in order. The role migration converts that bootstrap identity to the internal `SUPER_ADMIN` value displayed as Admin, and creates the separate internal `HR_MANAGER` value displayed as HR. Subsequent invitations require Admin authorization; the audit trigger intentionally prevents unauthenticated bootstrap writes. An automated fresh-project bootstrap command is not provided.
 
-Keep the exact production equivalents in the allowlist when deploying. The `manage-staff-user` function explicitly sends new invitations to `/auth/callback?next=/set-password`; Supabase will ignore that destination if it is not allowlisted and fall back to the Site URL.
-
-For the branded invitation, open **Authentication → Email Templates → Invite user** and set the subject to:
-
-```text
-Welcome to Recruitment System — complete your account setup
-```
-
-Paste the contents of `supabase/templates/invite.html` into the message editor and save it. Hosted projects use the Dashboard template; the repository copy keeps the design version-controlled.
-
-After changing the function or `ALLOWED_ORIGIN`, redeploy:
+## Verification
 
 ```powershell
-npx supabase login
-npx supabase link --project-ref YOUR_PROJECT_REF
-npx supabase secrets set ALLOWED_ORIGIN=http://localhost:5173
-npx supabase functions deploy manage-staff-user
+npm install
+npm run test:admin
+npm run test:hr-ai
+npm run test:hr
+npm run lint
+npm run build
+npm run dev
 ```
 
-Previously generated emails retain their old redirect. Delete the unused pending user or send a fresh invitation after deployment and URL configuration.
+The PGlite tests use an isolated PostgreSQL-compatible database and synthetic identities; they do not call Groq, send email or mutate hosted accounts. They verify migration compatibility, RLS, RPC grants, stale-version rejection, invalid data, rate limiting, AI result validation, human decision controls and audit rollback.
 
-The implemented function supports secure Recruiter/Employee invitations and account activation/deactivation. Role changes, onboarding task creation, candidate OTP and recruitment modules remain later increments tracked in `SYSTEM_ROADMAP.md`.
+Interactive acceptance steps:
 
-## Invitation email on the Supabase free plan
+1. Sign in as Admin and open every admin navigation item.
+2. Create a department, edit it, archive and restore it; search for it and inspect the audit details.
+3. Open the same record in two tabs. Save one edit; verify the second stale save is rejected. Refresh the directory and reopen the record before retrying.
+4. Create a workflow with two or more unique stages and deadlines; prepare an automation rule and a retention policy. Confirm the screens state that execution is not connected.
+5. Invite a test recruiter, complete setup, then suspend/reactivate that test account. Verify corresponding audit events. Do not change your own role/status.
+6. Sign in with a non-admin account; verify admin routes redirect and direct configuration RPCs fail.
+7. Test mobile navigation, sign-out, keyboard focus and form errors.
 
-The branded file at `supabase/templates/invite.html` is optional. Free hosted projects using Supabase's default SMTP may be required to use the standard Supabase email template. This does not prevent invitation acceptance or Recruitment System's branded callback/password screens.
-
-The default SMTP service is intended only for development: it sends only to authorized project-team addresses and is heavily rate-limited. Add test recipients as organization team members, or configure a custom SMTP provider before inviting real Recruiters and Employees. Regardless of the email template, configure Authentication → URL Configuration with Site URL `http://localhost:5173` and allow `http://localhost:5173/auth/callback?next=/set-password`.
-
-By default, `manage-staff-user` therefore uses free-plan-safe manual delivery. It creates the Auth user and staff profile, then returns a single-use setup link only to the authorized HR caller. Recruitment System displays the link once for HR to copy and share privately. The link is not written to audit logs.
-
-After configuring production custom SMTP, switch to direct email delivery with:
-
-```powershell
-npx supabase secrets set INVITATION_MODE=email
-npx supabase functions deploy manage-staff-user
-```
-
-To return to manual setup links, remove/change the secret so its value is not `email`, then redeploy the function.
+Email delivery, authenticated browser acceptance and external integrations require interactive verification; database tests and production builds do not establish those behaviors.

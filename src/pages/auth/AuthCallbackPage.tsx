@@ -33,7 +33,7 @@ export function AuthCallbackPage() {
           return;
         }
       } else if (!currentSession.data.session) {
-        setError('This invitation link is invalid or has expired. Ask HR to send a new invitation.');
+        setError('This invitation link is invalid or has expired. Ask your administrator to send a new invitation.');
         return;
       }
 

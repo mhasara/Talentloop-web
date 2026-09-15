@@ -5,7 +5,18 @@ import { Navigate, Route, Routes } from 'react-router-dom';
 import { DashboardPage } from './pages/DashboardPage';
 import { AuthCallbackPage } from './pages/auth/AuthCallbackPage';
 import { SetPasswordPage } from './pages/auth/SetPasswordPage';
-import { StaffAccountsPage } from './pages/hr/StaffAccountsPage';
+import { StaffAccountsPage } from './pages/admin/StaffAccountsPage';
+import { AuditLogsPage } from './pages/admin/AuditLogsPage';
+import { AdminDashboardPage } from './pages/admin/AdminDashboardPage';
+import { ConfigurationPage } from './pages/admin/ConfigurationPage';
+import { InboxPage } from './pages/admin/InboxPage';
+import { HRDashboardPage } from './pages/hr/HRDashboardPage';
+import { HRCapabilitiesPage } from './pages/hr/HRCapabilitiesPage';
+import { HRPoliciesPage, HRApprovalsPage, HRPipelinePage, HRAnalyticsPage, HRAIInsightsPage } from './pages/hr/HROperationsPages';
+import { HRModulePage } from './pages/hr/HRModulePage';
+import { HRHiringRequestsPage, HRVacanciesPage, HRCandidatesPage } from './pages/hr/HRRecruitmentPages';
+import { HRCandidateMatchPage } from './pages/hr/HRCandidateMatchPage';
+import { rolePath } from './lib/roles';
 import { ProtectedRoute } from './routes/ProtectedRoute';
 import { RoleRoute } from './routes/RoleRoute';
 
@@ -23,7 +34,7 @@ function Brand() {
 
 function LoginPage() {
   const { profile, user } = useAuth();
-  if (user) return <Navigate to={profile ? `/${profile.role.toLowerCase()}` : '/access-denied'} replace />;
+  if (user) return <Navigate to={profile ? rolePath(profile.role) : '/access-denied'} replace />;
   return (
     <main className="auth-page">
       <section className="auth-story">
@@ -64,7 +75,7 @@ function LoginPage() {
 
 function AccessDenied() {
   const { profile, profileError, user } = useAuth();
-  if (profile) return <Navigate to={`/${profile.role.toLowerCase()}`} replace />;
+  if (profile) return <Navigate to={rolePath(profile.role)} replace />;
   return (
     <main className="access-page">
       <Brand />
@@ -75,7 +86,7 @@ function AccessDenied() {
 
 function HomeRedirect() {
   const { profile } = useAuth();
-  return <Navigate to={profile ? `/${profile.role.toLowerCase()}` : '/access-denied'} replace />;
+  return <Navigate to={profile ? rolePath(profile.role) : '/access-denied'} replace />;
 }
 
 function App() {
@@ -99,7 +110,39 @@ function App() {
       <Route path="/access-denied" element={<AccessDenied />} />
       <Route element={<ProtectedRoute />}>
         <Route index element={<HomeRedirect />} />
-        <Route element={<RoleRoute allow={['HR']} />}><Route path="/hr" element={<DashboardPage role="HR" />} /><Route path="/hr/staff" element={<StaffAccountsPage />} /></Route>
+        <Route path="/notifications" element={<InboxPage />} />
+        <Route element={<RoleRoute allow={['SUPER_ADMIN']} />}>
+          <Route path="/admin" element={<AdminDashboardPage />} />
+          <Route path="/admin/users" element={<StaffAccountsPage />} />
+          <Route path="/admin/audit-logs" element={<AuditLogsPage />} />
+          <Route path="/admin/departments" element={<ConfigurationPage kind="department" />} />
+          <Route path="/admin/workflows" element={<ConfigurationPage kind="workflow" />} />
+          <Route path="/admin/interview-templates" element={<ConfigurationPage kind="interview" />} />
+        </Route>
+        <Route element={<RoleRoute allow={['HR_MANAGER']} />}>
+          <Route path="/hr" element={<HRDashboardPage />} />
+          <Route path="/hr/capabilities" element={<HRCapabilitiesPage />} />
+          <Route path="/hr/policies" element={<HRPoliciesPage />} />
+          <Route path="/hr/approvals" element={<HRApprovalsPage />} />
+          <Route path="/hr/pipeline" element={<HRPipelinePage />} />
+          <Route path="/hr/escalations" element={<HRPipelinePage />} />
+          <Route path="/hr/analytics" element={<HRAnalyticsPage />} />
+          <Route path="/hr/ai-insights" element={<HRAIInsightsPage />} />
+          <Route path="/hr/hiring-requests" element={<HRHiringRequestsPage />} />
+          <Route path="/hr/vacancies" element={<HRVacanciesPage />} />
+          <Route path="/hr/candidates" element={<HRCandidatesPage />} />
+          <Route path="/hr/candidate-match" element={<HRCandidateMatchPage />} />
+          <Route path="/hr/vacancies/*" element={<HRModulePage />} />
+          <Route path="/hr/candidates/*" element={<HRModulePage />} />
+          <Route path="/hr/interviews/*" element={<HRModulePage />} />
+          <Route path="/hr/offers/*" element={<HRModulePage />} />
+          <Route path="/hr/tasks/*" element={<HRModulePage />} />
+          <Route path="/hr/automation/*" element={<HRModulePage />} />
+          <Route path="/hr/onboarding/*" element={<HRModulePage />} />
+          <Route path="/hr/reports/*" element={<HRModulePage />} />
+          <Route path="/hr/profile" element={<HRModulePage />} />
+        </Route>
+        {(['HIRING_MANAGER', 'INTERVIEWER'] as const).map(role => <Route key={role} element={<RoleRoute allow={[role]} />}><Route path={rolePath(role)} element={<DashboardPage role={role} />} /></Route>)}
         <Route element={<RoleRoute allow={['RECRUITER']} />}><Route path="/recruiter" element={<DashboardPage role="RECRUITER" />} /></Route>
         <Route element={<RoleRoute allow={['EMPLOYEE']} />}><Route path="/employee" element={<DashboardPage role="EMPLOYEE" />} /></Route>
       </Route>

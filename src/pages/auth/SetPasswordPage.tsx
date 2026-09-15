@@ -1,3 +1,4 @@
+import { rolePath } from '../../lib/roles';
 import { useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 
@@ -23,7 +24,7 @@ export function SetPasswordPage() {
     const { error: updateError } = await supabase.auth.updateUser({ password });
     setBusy(false);
     if (updateError) return setError(updateError.message);
-    navigate(profile ? `/${profile.role.toLowerCase()}` : '/', { replace: true });
+    navigate(profile ? rolePath(profile.role) : '/', { replace: true });
   }
 
   return (
