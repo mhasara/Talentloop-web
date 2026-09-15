@@ -23,17 +23,19 @@ Deno.serve(async (request) => {
   if (userError || !user) return response({ error: 'Unauthorized' }, 401);
 
   const { data: actor } = await admin.from('staff_profiles').select('role,is_active').eq('user_id', user.id).maybeSingle();
-  if (!actor?.is_active || actor.role !== 'HR') return response({ error: 'HR access required' }, 403);
+  if (!actor?.is_active || actor.role !== 'SUPER_ADMIN') return response({ error: 'Administrator access required' }, 403);
 
   let body: Record<string, unknown>;
   try { body = await request.json(); } catch { return response({ error: 'Invalid JSON' }, 400); }
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return response({ error: 'Invalid request' }, 400);
   const operation = body.operation;
 
   if (operation === 'invite') {
     const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
     const fullName = typeof body.fullName === 'string' ? body.fullName.trim() : '';
     const role = body.role;
-    if (!/^\S+@\S+\.\S+$/.test(email) || fullName.length < 2 || !['RECRUITER', 'EMPLOYEE'].includes(String(role))) return response({ error: 'Invalid staff details' }, 400);
+    if (role === 'EMPLOYEE') return response({ error: 'Employee accounts require a verified hiring handoff, which is not available yet.' }, 400);
+    if (!/^\S+@\S+\.\S+$/.test(email) || email.length > 254 || fullName.length > 120 || fullName.length < 2 || !['SUPER_ADMIN', 'HR_MANAGER', 'RECRUITER', 'HIRING_MANAGER', 'INTERVIEWER', 'EMPLOYEE'].includes(String(role))) return response({ error: 'Invalid staff details' }, 400);
     const redirectTo = `${allowedOrigin}/auth/callback?next=/set-password`;
     const invitationMode = Deno.env.get('INVITATION_MODE') === 'email' ? 'email' : 'link';
     const { data, error } = invitationMode === 'email'
@@ -49,7 +51,6 @@ Deno.serve(async (request) => {
     if (error || !data.user) return response({ error: error?.message ?? 'Invitation failed' }, 400);
     const { error: profileError } = await admin.from('staff_profiles').insert({ user_id: data.user.id, email, full_name: fullName, role, created_by: user.id });
     if (profileError) { await admin.auth.admin.deleteUser(data.user.id); return response({ error: 'Staff profile could not be created' }, 500); }
-    await admin.from('audit_logs').insert({ actor_user_id: user.id, action: 'STAFF_INVITED', entity_type: 'staff_profile', entity_id: data.user.id, metadata: { role, delivery: invitationMode } });
     const invitationLink = invitationMode === 'link' && 'properties' in data
       ? data.properties?.action_link
       : undefined;
@@ -60,17 +61,25 @@ Deno.serve(async (request) => {
     }, 201);
   }
 
-  if (operation === 'deactivate' || operation === 'reactivate') {
+  if (['deactivate', 'reactivate', 'assign_role'].includes(String(operation))) {
     const userId = typeof body.userId === 'string' ? body.userId : '';
-    if (!userId || userId === user.id) return response({ error: 'Invalid account target' }, 400);
-    const active = operation === 'reactivate';
-    const { data: target } = await admin.from('staff_profiles').select('role').eq('user_id', userId).maybeSingle();
-    if (!target || target.role === 'HR') return response({ error: 'This account cannot be changed here' }, 400);
-    const { error: authError } = await admin.auth.admin.updateUserById(userId, { ban_duration: active ? 'none' : '876000h' });
-    if (authError) return response({ error: 'Authentication account update failed' }, 500);
-    const { error: profileError } = await admin.from('staff_profiles').update({ is_active: active, updated_at: new Date().toISOString() }).eq('user_id', userId);
-    if (profileError) return response({ error: 'Staff profile update failed' }, 500);
-    await admin.from('audit_logs').insert({ actor_user_id: user.id, action: active ? 'STAFF_REACTIVATED' : 'STAFF_DEACTIVATED', entity_type: 'staff_profile', entity_id: userId });
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(userId) || userId === user.id) return response({ error: 'You cannot change your own account or an invalid target' }, 400);
+    const roles = ['SUPER_ADMIN', 'HR_MANAGER', 'RECRUITER', 'HIRING_MANAGER', 'INTERVIEWER', 'EMPLOYEE'];
+    if (operation === 'assign_role' && body.role === 'EMPLOYEE') return response({ error: 'Employee accounts require a verified hiring handoff, which is not available yet.' }, 400);
+    if (operation === 'assign_role' && !roles.includes(String(body.role))) return response({ error: 'Invalid role' }, 400);
+    // Clear bans left by the previous HR implementation before restoring access.
+    // If the RPC fails, the inactive profile still denies application access.
+    if (operation === 'reactivate') {
+      const { error: authError } = await admin.auth.admin.updateUserById(userId, { ban_duration: 'none' });
+      if (authError) return response({ error: 'Authentication account could not be activated' }, 500);
+    }
+    // Profile status is authoritative: RLS checks it on every request, including
+    // requests made with an access token issued before suspension.
+    const { error } = await admin.rpc('admin_update_staff', {
+      p_actor: user.id, p_target: userId, p_operation: operation,
+      p_role: operation === 'assign_role' ? body.role : null,
+    });
+    if (error) return response({ error: error.message }, 400);
     return response({ success: true });
   }
 
