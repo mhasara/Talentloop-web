@@ -7,6 +7,7 @@ import { DashboardLayout } from '../../components/layout/DashboardLayout';
 import { supabase } from '../../lib/supabase';
 
 type InviteResult = { delivery: 'email' | 'link'; invitationLink?: string };
+type PasswordResetResult = { delivery: 'email' | 'link'; resetLink?: string };
 async function errorMessage(error: unknown) {
   const context = (error as { context?: Response } | null)?.context;
   if (context) {
@@ -15,9 +16,11 @@ async function errorMessage(error: unknown) {
   }
   return error instanceof Error ? error.message : 'The operation could not be completed.';
 }
+type StaffAccount = Pick<StaffProfile, 'user_id' | 'email' | 'full_name' | 'role' | 'is_active'>;
+
 export function StaffAccountsPage() {
   const { user } = useAuth();
-  const [staff, setStaff] = useState<StaffProfile[]>([]);
+  const [staff, setStaff] = useState<StaffAccount[]>([]);
   const [email, setEmail] = useState('');
   const [fullName, setFullName] = useState('');
   const [role, setRole] = useState<AppRole>('RECRUITER');
@@ -27,6 +30,7 @@ export function StaffAccountsPage() {
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [invitationLink, setInvitationLink] = useState<string | null>(null);
+  const [resetLink, setResetLink] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('all');
   const [roleFilter, setRoleFilter] = useState('all');
@@ -44,7 +48,7 @@ export function StaffAccountsPage() {
       if (roleFilter !== 'all') query = query.eq('role', roleFilter);
       void query.order('created_at', { ascending: false }).order('user_id').range(page * 20, page * 20 + 19).then(result => {
         if (ignore) return;
-        setStaff((result.data ?? []) as StaffProfile[]); setCount(result.count ?? 0);
+        setStaff((result.data ?? []) as StaffAccount[]); setCount(result.count ?? 0);
         setLoadError(result.error?.message ?? ''); setLoading(false);
       });
     }, 200);
@@ -53,7 +57,7 @@ export function StaffAccountsPage() {
   /* oxlint-enable react/set-state-in-effect */
 
   async function invite(event: FormEvent) {
-    event.preventDefault(); setBusy(true); setMessage(''); setError(''); setInvitationLink(null);
+    event.preventDefault(); setBusy(true); setMessage(''); setError(''); setInvitationLink(null); setResetLink(null);
     try {
       const result = await supabase.functions.invoke<InviteResult>('manage-staff-user', { body: { operation: 'invite', email: email.trim(), fullName: fullName.trim(), role } });
       if (result.error) throw result.error;
@@ -64,8 +68,8 @@ export function StaffAccountsPage() {
     } catch (cause) { setError(await errorMessage(cause)); }
     finally { setBusy(false); }
   }
-  async function changeAccount(person: StaffProfile, operation: string, nextRole?: AppRole) {
-    setBusy(true); setMessage(''); setError(''); setInvitationLink(null);
+  async function changeAccount(person: StaffAccount, operation: string, nextRole?: AppRole) {
+    setBusy(true); setMessage(''); setError(''); setInvitationLink(null); setResetLink(null);
     try {
       const result = await supabase.functions.invoke('manage-staff-user', { body: { operation, userId: person.user_id, role: nextRole } });
       if (result.error) throw result.error;
@@ -73,10 +77,24 @@ export function StaffAccountsPage() {
     } catch (cause) { setError(await errorMessage(cause)); }
     finally { setBusy(false); }
   }
+  async function requestPasswordReset(person: StaffAccount) {
+    setBusy(true); setMessage(''); setError(''); setInvitationLink(null); setResetLink(null);
+    try {
+      const result = await supabase.functions.invoke<PasswordResetResult>('manage-staff-user', { body: { operation: 'reset_password', userId: person.user_id } });
+      if (result.error) throw result.error;
+      if (!result.data) throw new Error('No password-reset result received.');
+      setResetLink(result.data.resetLink ?? null);
+      setMessage(result.data.delivery === 'email'
+        ? `Password reset instructions were sent to ${person.email}.`
+        : `A one-time password reset link was created for ${person.full_name}. Share it privately.`);
+    } catch (cause) { setError(await errorMessage(cause)); }
+    finally { setBusy(false); }
+  }
   return <DashboardLayout>
     <header className="workspace-header"><span className="eyebrow">Administration / Identity</span><h1>Users & access</h1><p>Invite staff with secure setup links and review access across your six company roles.</p></header>
     {message && <p className="success-banner" role="status">{message}</p>}
     {error && <p className="error-banner" role="alert">{error}</p>}
+    {resetLink && <div className="invite-link-box reset-link-box"><label htmlFor="password-reset-link">One-time password reset link</label><textarea id="password-reset-link" readOnly value={resetLink} /><div className="button-row"><button type="button" onClick={async () => { try { await navigator.clipboard.writeText(resetLink); setMessage('Password reset link copied.'); } catch { setError('Copy unavailable. Select and copy the link manually.'); } }}>Copy secure link</button><button type="button" onClick={() => setResetLink(null)}>Dismiss link</button></div></div>}
     <section className="admin-grid">
       <form className="admin-card invite-form" onSubmit={event => void invite(event)}>
         <h2>Invite staff member</h2>
@@ -92,7 +110,7 @@ export function StaffAccountsPage() {
       <section className="admin-card staff-list"><h2>Staff directory <span className="count-badge">{count}</span></h2>
         <div className="directory-toolbar"><label>Search name<input type="search" value={search} onChange={event => { setSearch(event.target.value); setPage(0); }} /></label><label>Role<select value={roleFilter} onChange={event => { setRoleFilter(event.target.value); setPage(0); }}><option value="all">All roles</option>{roles.map(value => <option key={value} value={value}>{roleLabel(value)}</option>)}</select></label><label>Status<select value={status} onChange={event => { setStatus(event.target.value); setPage(0); }}><option value="all">All accounts</option><option value="active">Active</option><option value="suspended">Suspended</option></select></label><button disabled={loading} onClick={() => setRevision(value => value + 1)}>Refresh</button></div>
         {loadError && <p className="error-banner" role="alert">{loadError}</p>}
-        {loading ? <p role="status">Loading staff...</p> : !loadError && (staff.length === 0 ? <p className="directory-empty">No staff match these filters.</p> : staff.map(person => <div className="staff-row" key={person.user_id}><span className="avatar">{person.full_name.charAt(0)}</span><span><strong>{person.full_name}{person.user_id === user?.id ? ' (you)' : ''}</strong><small>{person.email}</small></span><select aria-label={`Role for ${person.full_name}`} value={person.role} disabled={busy || person.user_id === user?.id} onChange={event => void changeAccount(person, 'assign_role', event.target.value as AppRole)}>{roles.map(value => <option key={value} value={value} disabled={value === 'EMPLOYEE'}>{roleLabel(value)}</option>)}</select><span className={person.is_active ? 'account-active' : 'account-inactive'}>{person.is_active ? 'Active' : 'Suspended'}</span>{person.user_id !== user?.id && <button disabled={busy} onClick={() => void changeAccount(person, person.is_active ? 'deactivate' : 'reactivate')}>{person.is_active ? 'Suspend' : 'Activate'}</button>}</div>))}
+        {loading ? <p role="status">Loading staff...</p> : !loadError && (staff.length === 0 ? <p className="directory-empty">No staff match these filters.</p> : staff.map(person => <div className="staff-row" key={person.user_id}><span className="avatar">{person.full_name.charAt(0)}</span><span><strong>{person.full_name}{person.user_id === user?.id ? ' (you)' : ''}</strong><small>{person.email}</small></span><select aria-label={`Role for ${person.full_name}`} value={person.role} disabled={busy || person.user_id === user?.id} onChange={event => void changeAccount(person, 'assign_role', event.target.value as AppRole)}>{roles.map(value => <option key={value} value={value} disabled={value === 'EMPLOYEE'}>{roleLabel(value)}</option>)}</select><span className={person.is_active ? 'account-active' : 'account-inactive'}>{person.is_active ? 'Active' : 'Suspended'}</span>{person.user_id !== user?.id && <div className="staff-actions"><button disabled={busy} onClick={() => void requestPasswordReset(person)}>Reset password</button><button disabled={busy} onClick={() => void changeAccount(person, person.is_active ? 'deactivate' : 'reactivate')}>{person.is_active ? 'Suspend' : 'Activate'}</button></div>}</div>))}
         <div className="audit-pagination"><button disabled={loading || page === 0} onClick={() => setPage(value => value - 1)}>Previous</button><span>Page {page + 1}</span><button disabled={loading || (page + 1) * 20 >= count} onClick={() => setPage(value => value + 1)}>Next</button></div>
       </section>
     </section>

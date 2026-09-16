@@ -3,6 +3,10 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import { supabase } from '../../lib/supabase';
 
+function safeNextPath(value: string | null) {
+  return value?.startsWith('/') && !value.startsWith('//') ? value : '/';
+}
+
 export function AuthCallbackPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -37,7 +41,7 @@ export function AuthCallbackPage() {
         return;
       }
 
-      if (!cancelled) navigate('/set-password', { replace: true });
+      if (!cancelled) navigate(safeNextPath(searchParams.get('next')), { replace: true });
     }
 
     void completeAuthentication();
@@ -48,7 +52,7 @@ export function AuthCallbackPage() {
     <main className="auth-action-page">
       <div className="auth-action-brand"><span className="mini-mark">∞</span> Recruitment System</div>
       <section className="auth-action-card">
-        {error ? <><span className="action-symbol action-error">!</span><h1>We couldn’t open this invitation</h1><p>{error}</p><a className="primary-link" href="/login">Return to sign in</a></> : <><span className="calm-loader" /><h1>Preparing your workspace</h1><p>We’re securely confirming your invitation. This should only take a moment.</p></>}
+        {error ? <><span className="action-symbol action-error">!</span><h1>We couldn&apos;t complete sign in</h1><p>{error}</p><a className="primary-link" href="/login">Return to sign in</a></> : <><span className="calm-loader" /><h1>Preparing your workspace</h1><p>We&apos;re securely completing sign in. This should only take a moment.</p></>}
       </section>
     </main>
   );
