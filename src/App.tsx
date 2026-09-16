@@ -1,7 +1,8 @@
 import { useAuth } from './components/auth/AuthContext';
 import { LoginButton } from './components/auth/LoginButton';
 import { LogoutButton } from './components/auth/LogoutButton';
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { lazy, Suspense, type ReactNode } from 'react';
+import { Link, Navigate, Route, Routes } from 'react-router-dom';
 import { DashboardPage } from './pages/DashboardPage';
 import { AuthCallbackPage } from './pages/auth/AuthCallbackPage';
 import { SetPasswordPage } from './pages/auth/SetPasswordPage';
@@ -17,8 +18,19 @@ import { HRModulePage } from './pages/hr/HRModulePage';
 import { HRHiringRequestsPage, HRVacanciesPage, HRCandidatesPage } from './pages/hr/HRRecruitmentPages';
 import { HRCandidateMatchPage } from './pages/hr/HRCandidateMatchPage';
 import { rolePath } from './lib/roles';
+import { PermissionRoute } from './routes/PermissionRoute';
 import { ProtectedRoute } from './routes/ProtectedRoute';
-import { RoleRoute } from './routes/RoleRoute';
+
+const CareersPage = lazy(() => import('./features/careers/CareersPage').then(module => ({ default: module.CareersPage })));
+const VacancyPage = lazy(() => import('./features/careers/VacancyPage').then(module => ({ default: module.VacancyPage })));
+const ApplyPage = lazy(() => import('./features/careers/ApplyPage').then(module => ({ default: module.ApplyPage })));
+const RecruiterWorkspacePage = lazy(() => import('./pages/recruitment/RoleWorkspaces').then(module => ({ default: module.RecruiterWorkspacePage })));
+const HiringManagerWorkspacePage = lazy(() => import('./pages/recruitment/RoleWorkspaces').then(module => ({ default: module.HiringManagerWorkspacePage })));
+const InterviewerWorkspacePage = lazy(() => import('./pages/recruitment/RoleWorkspaces').then(module => ({ default: module.InterviewerWorkspacePage })));
+
+function PageLoader({ children }: { children: ReactNode }) {
+  return <Suspense fallback={<main className="loading-screen"><span className="loader" aria-label="Loading page" /></main>}>{children}</Suspense>;
+}
 
 function Brand() {
   return (
@@ -64,7 +76,7 @@ function LoginPage() {
           <p className="login-intro"></p>
           <LoginButton />
           <p className="candidate-help">
-            
+            Looking for your next opportunity? <Link to="/careers">Browse open jobs</Link>
           </p>
         </div>
         <p className="panel-footer"></p>
@@ -104,6 +116,9 @@ function App() {
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/careers" element={<PageLoader><CareersPage /></PageLoader>} />
+      <Route path="/careers/:vacancySlug" element={<PageLoader><VacancyPage /></PageLoader>} />
+      <Route path="/apply/:vacancySlug" element={<PageLoader><ApplyPage /></PageLoader>} />
       <Route path="/auth/callback" element={<AuthCallbackPage />} />
       <Route path="/set-password" element={<SetPasswordPage />} />
       <Route path="/reset-password" element={<Navigate to="/set-password" replace />} />
@@ -111,7 +126,7 @@ function App() {
       <Route element={<ProtectedRoute />}>
         <Route index element={<HomeRedirect />} />
         <Route path="/notifications" element={<InboxPage />} />
-        <Route element={<RoleRoute allow={['SUPER_ADMIN']} />}>
+        <Route element={<PermissionRoute allow={['admin.workspace.access']} />}>
           <Route path="/admin" element={<AdminDashboardPage />} />
           <Route path="/admin/users" element={<StaffAccountsPage />} />
           <Route path="/admin/audit-logs" element={<AuditLogsPage />} />
@@ -119,7 +134,7 @@ function App() {
           <Route path="/admin/workflows" element={<ConfigurationPage kind="workflow" />} />
           <Route path="/admin/interview-templates" element={<ConfigurationPage kind="interview" />} />
         </Route>
-        <Route element={<RoleRoute allow={['HR_MANAGER']} />}>
+        <Route element={<PermissionRoute allow={['hr.workspace.access']} />}>
           <Route path="/hr" element={<HRDashboardPage />} />
           <Route path="/hr/capabilities" element={<HRCapabilitiesPage />} />
           <Route path="/hr/policies" element={<HRPoliciesPage />} />
@@ -142,9 +157,19 @@ function App() {
           <Route path="/hr/reports/*" element={<HRModulePage />} />
           <Route path="/hr/profile" element={<HRModulePage />} />
         </Route>
-        {(['HIRING_MANAGER', 'INTERVIEWER'] as const).map(role => <Route key={role} element={<RoleRoute allow={[role]} />}><Route path={rolePath(role)} element={<DashboardPage role={role} />} /></Route>)}
-        <Route element={<RoleRoute allow={['RECRUITER']} />}><Route path="/recruiter" element={<DashboardPage role="RECRUITER" />} /></Route>
-        <Route element={<RoleRoute allow={['EMPLOYEE']} />}><Route path="/employee" element={<DashboardPage role="EMPLOYEE" />} /></Route>
+        <Route element={<PermissionRoute allow={['hiring_manager.workspace.access']} />}>
+          <Route path="/hiring_manager" element={<DashboardPage role="HIRING_MANAGER" />} />
+          <Route path="/hiring_manager/workspace" element={<PageLoader><HiringManagerWorkspacePage /></PageLoader>} />
+        </Route>
+        <Route element={<PermissionRoute allow={['interviewer.workspace.access']} />}>
+          <Route path="/interviewer" element={<DashboardPage role="INTERVIEWER" />} />
+          <Route path="/interviewer/interviews" element={<PageLoader><InterviewerWorkspacePage /></PageLoader>} />
+        </Route>
+        <Route element={<PermissionRoute allow={['recruitment.workspace.access']} />}>
+          <Route path="/recruiter" element={<DashboardPage role="RECRUITER" />} />
+          <Route path="/recruiter/pipeline" element={<PageLoader><RecruiterWorkspacePage /></PageLoader>} />
+        </Route>
+        <Route element={<PermissionRoute allow={['employee.workspace.access']} />}><Route path="/employee" element={<DashboardPage role="EMPLOYEE" />} /></Route>
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
