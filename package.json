@@ -11,10 +11,16 @@
     "test:admin": "node tests/admin-security.mjs && node tests/admin-configuration.mjs",
     "test:hr-ai": "node tests/hr-capability-ai.mjs",
     "test:hr": "node tests/hr-capability-ai.mjs && node tests/hr-operations.mjs",
-    "test:recruitment": "node tests/recruitment-core.mjs"
+    "test:recruitment": "node tests/recruitment-core.mjs",
+    "test:foundation": "node tests/foundation-rbac.mjs",
+    "test:careers": "node tests/public-careers.mjs",
+    "test:phase1": "npm run test:admin && npm run test:hr && npm run test:recruitment && npm run test:foundation && npm run test:careers"
   },
   "dependencies": {
+    "@gsap/react": "^2.1.2",
     "@supabase/supabase-js": "^2.116.0",
+    "gsap": "^3.15.0",
+    "ogl": "^1.0.11",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
     "react-router-dom": "^7.18.3"
