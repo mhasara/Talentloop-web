@@ -1,4 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { hasPermission } from '../_shared/authorization.ts';
 
 const allowedOrigin = Deno.env.get('ALLOWED_ORIGIN') ?? 'http://localhost:5173';
 const corsHeaders = { 'Access-Control-Allow-Origin': allowedOrigin, 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' };
@@ -33,8 +34,7 @@ Deno.serve(async request => {
   const admin = createClient(supabaseUrl, serviceKey, { auth: { autoRefreshToken: false, persistSession: false } });
   const { data: { user }, error: userError } = await userClient.auth.getUser();
   if (userError || !user) return respond({ error: 'Unauthorized' }, 401);
-  const { data: actor } = await admin.from('staff_profiles').select('role,is_active').eq('user_id', user.id).maybeSingle();
-  if (!actor?.is_active || actor.role !== 'HR_MANAGER') return respond({ error: 'Active HR access required' }, 403);
+  if (!await hasPermission(userClient, 'hr.capabilities.manage')) return respond({ error: 'Active HR access required' }, 403);
   let body: { requestId?: unknown };
   try { body = await request.json(); } catch { return respond({ error: 'Invalid JSON' }, 400); }
   if (!uuidPattern.test(String(body?.requestId ?? ''))) return respond({ error: 'Invalid capability request' }, 400);

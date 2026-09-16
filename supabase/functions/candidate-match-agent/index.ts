@@ -1,4 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { hasAnyPermission, hasPermission } from '../_shared/authorization.ts';
 
 const allowedOrigin = Deno.env.get('ALLOWED_ORIGIN') ?? 'http://localhost:5173';
 const cors = { 'Access-Control-Allow-Origin': allowedOrigin, 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' };
@@ -24,14 +25,14 @@ Deno.serve(async request => {
   const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
   const { data: { user } } = await userClient.auth.getUser();
   if (!user) return respond({ error: 'Unauthorized' }, 401);
-  const { data: profile } = await admin.from('staff_profiles').select('role,is_active').eq('user_id', user.id).maybeSingle();
-  if (!profile?.is_active || !['HR_MANAGER', 'RECRUITER'].includes(profile.role)) return respond({ error: 'Recruitment access required' }, 403);
+  if (!await hasAnyPermission(userClient, ['applications.review.all', 'applications.review.assigned'])) return respond({ error: 'Recruitment access required' }, 403);
+  const canReviewAll = await hasPermission(userClient, 'applications.review.all');
   let body: { applicationId?: unknown; evidence?: unknown };
   try { body = await request.json(); } catch { return respond({ error: 'Invalid request' }, 400); }
   const applicationId = String(body.applicationId ?? ''), evidence = typeof body.evidence === 'string' ? body.evidence.trim() : '';
   if (!uuidPattern.test(applicationId) || evidence.length < 50 || evidence.length > 20000) return respond({ error: 'Application and 50–20,000 characters of CV evidence are required' }, 400);
   const { data: application } = await admin.from('applications').select('id,assigned_recruiter_id,vacancies(title,description,requirements,required_skills)').eq('id', applicationId).maybeSingle();
-  if (!application || (profile.role === 'RECRUITER' && application.assigned_recruiter_id !== user.id)) return respond({ error: 'Application not found' }, 404);
+  if (!application || (!canReviewAll && application.assigned_recruiter_id !== user.id)) return respond({ error: 'Application not found' }, 404);
   const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000).toISOString();
   const { count } = await admin.from('application_ai_findings').select('id', { count: 'exact', head: true }).eq('created_by', user.id).gte('created_at', oneHourAgo);
   if ((count ?? 0) >= 10) return respond({ error: 'AI hourly limit reached. Try again later.' }, 429);

@@ -5,11 +5,12 @@ Each phase must pass functional, authorization and RLS tests before the next pha
 ## 1. Authentication and staff access — in progress
 
 - Supabase email/password authentication
-- Staff profiles with HR, Recruiter and Employee roles
-- Protected role routes and dashboards
+- Staff profiles with six human roles and normalized permission assignments
+- Permission-protected routes and dashboards
 - HR invitations and activation/deactivation Edge Function
-- Audit logs
-- Remaining: password-update callback, role-change operation, automated integration/RLS tests
+- Append-only audit logs with actor and before/after metadata
+- Database authorization helpers and RLS/security regression tests
+- Remaining for Phase 2: role/permission assignment UI and typed department administration
 
 ## 2. HR onboarding
 

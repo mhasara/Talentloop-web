@@ -1,4 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { hasPermission } from '../_shared/authorization.ts';
 const origin = Deno.env.get('ALLOWED_ORIGIN') ?? 'http://localhost:5173';
 const headers = { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Content-Type': 'application/json', 'Cache-Control': 'no-store' };
 const response = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers });
@@ -13,8 +14,7 @@ Deno.serve(async request => {
  const caller=createClient(url,Deno.env.get('SUPABASE_ANON_KEY')!,{global:{headers:{Authorization:authorization}},auth:{persistSession:false}});
  const {data:{user},error:authError}=await caller.auth.getUser();
  if(authError || !user) return response({error:'Unauthorized'},401);
- const {data:profile}=await admin.from('staff_profiles').select('role,is_active').eq('user_id',user.id).single();
- if(!profile?.is_active || profile.role!=='SUPER_ADMIN') return response({error:'Administrator required'},403);
+ if(!await hasPermission(caller,'admin.workspace.access')) return response({error:'Administrator required'},403);
  const audit=async(action:string,id:string) => {
   const {error}=await admin.from('audit_logs').insert({actor_user_id:user.id,action,entity_type:'admin_file',entity_id:id});
   if(error) throw new Error('Audit could not be recorded');
