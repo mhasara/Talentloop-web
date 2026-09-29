@@ -1,2 +1,14 @@
-export type HRNavGroup={title:string;path?:string;links?:readonly(readonly[string,string])[]};
-export const hrNavigation:readonly HRNavGroup[]=[{title:'Dashboard',path:'/hr'},{title:'Hiring',links:[['Hiring Requests','/hr/hiring-requests'],['Approvals','/hr/approvals']]},{title:'Vacancies',links:[['All Vacancies','/hr/vacancies'],['Create Vacancy','/hr/vacancies']]},{title:'Candidates',links:[['All Applications','/hr/candidates'],['Screening & Shortlist','/hr/candidates'],['Hiring Decisions','/hr/candidates']]},{title:'Recruitment AI',links:[['Candidate Match','/hr/candidate-match'],['Pipeline Briefing','/hr/ai-insights']]},{title:'Notifications',path:'/notifications'}] as const;
+export type HRNavGroup = { title: string; path?: string; links?: readonly (readonly [string, string])[] };
+
+export const hrNavigation: readonly HRNavGroup[] = [
+  { title: 'Overview', path: '/hr' },
+  { title: 'Hiring approvals', path: '/hr/hiring-requests' },
+  { title: 'Approvals', path: '/hr/approvals' },
+  { title: 'Jobs & vacancies', path: '/hr/vacancies' },
+  { title: 'Candidates', path: '/hr/candidates' },
+  { title: 'Review tools', links: [
+    ['Compare candidate skills', '/hr/candidate-match'],
+    ['Hiring summary', '/hr/ai-insights'],
+  ] },
+  { title: 'Notifications', path: '/notifications' },
+];

@@ -6,6 +6,7 @@ import App from './App.tsx';
 import { AuthProvider } from './components/auth/AuthContext.tsx';
 import { AppErrorBoundary } from './components/AppErrorBoundary.tsx';
 import './index.css';
+import './theme.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

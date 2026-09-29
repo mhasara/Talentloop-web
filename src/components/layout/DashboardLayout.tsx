@@ -1,10 +1,9 @@
 import type { PropsWithChildren } from 'react';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { adminNavigation } from '../../lib/admin-navigation';
 import { hrNavigation } from '../../lib/hr-navigation';
 import { roleLabel } from '../../lib/roles';
-import { supabase } from '../../lib/supabase';
 import { useAuth } from '../auth/AuthContext';
 import { LogoutButton } from '../auth/LogoutButton';
 import './dashboard-modern.css';
@@ -21,17 +20,8 @@ export function DashboardLayout({ children }: PropsWithChildren) {
   const { profile } = useAuth();
   const location = useLocation();
   const can = (permission: string) => profile?.permissions.includes(permission) ?? false;
-  const [organization, setOrganization] = useState('Recruitment System');
   const [navigationOpen, setNavigationOpen] = useState(false);
   const roleClass = profile?.role.toLowerCase().replaceAll('_', '-') ?? 'staff';
-
-  useEffect(() => {
-    let ignore = false;
-    void supabase.rpc('admin_display_settings').then(({ data }) => {
-      if (!ignore && data?.organization_name) setOrganization(data.organization_name);
-    });
-    return () => { ignore = true; };
-  }, []);
 
   const closeNavigation = () => setNavigationOpen(false);
   const roleLinks = profile?.role === 'RECRUITER'
@@ -60,7 +50,7 @@ export function DashboardLayout({ children }: PropsWithChildren) {
   return <div className={`app-shell dashboard-modern role-${roleClass}${navigationOpen ? ' navigation-open' : ''}`}>
     <button className="navigation-scrim" aria-label="Close navigation" onClick={closeNavigation} />
     <aside className="sidebar">
-      <div className="sidebar-brand"><span className="mini-mark" aria-hidden="true">∞</span><span><strong>{organization}</strong><small>Talent workspace</small></span></div>
+      <div className="sidebar-brand"><span className="mini-mark" aria-hidden="true">∞</span><strong>Recruitment System</strong></div>
       <nav aria-label="Main navigation">{navigation}</nav>
       <div className="sidebar-user">
         <span className="avatar">{profile?.full_name.charAt(0).toUpperCase()}</span>
@@ -72,7 +62,7 @@ export function DashboardLayout({ children }: PropsWithChildren) {
       <div className="workspace-topbar">
         <button className="navigation-toggle" aria-label="Open navigation" aria-expanded={navigationOpen} onClick={() => setNavigationOpen(value => !value)}><MenuIcon /></button>
         <div className="workspace-context"><span>Workspace</span><strong>{profile && roleLabel(profile.role)}</strong></div>
-        <div className="topbar-actions"><span className="system-status"><i /> Human-led workspace</span><Link className="notification-link" to="/notifications" aria-label="Notifications"><BellIcon /></Link></div>
+        <div className="topbar-actions"><Link className="notification-link" to="/notifications" aria-label="Notifications"><BellIcon /></Link></div>
       </div>
       <div className="workspace-content">{children}</div>
     </main>

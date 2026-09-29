@@ -51,6 +51,9 @@ GROQ_API_KEY             # Existing AI functions only
 GROQ_MODEL               # Transitional; move models into agent configuration in Phase 5
 INVITATION_MODE          # Existing staff invitation behavior
 PASSWORD_RESET_MODE      # `email` to send recovery mail; otherwise a one-time link is returned to the admin
+RESEND_API_KEY           # Resend API key used by submit-application for candidate receipts
+CANDIDATE_EMAIL_FROM     # Verified sender, for example `TalentLoop Careers <careers@example.com>`
+PUBLIC_APP_URL            # Public frontend URL used in candidate receipt links, for example `https://careers.example.com`
 ```
 
 `SUPABASE_SERVICE_ROLE_KEY` and provider credentials must never use a `VITE_` prefix.

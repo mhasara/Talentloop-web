@@ -14,7 +14,8 @@
     "test:recruitment": "node tests/recruitment-core.mjs",
     "test:foundation": "node tests/foundation-rbac.mjs",
     "test:careers": "node tests/public-careers.mjs",
-    "test:phase1": "npm run test:admin && npm run test:hr && npm run test:recruitment && npm run test:foundation && npm run test:careers"
+    "test:phase1": "npm run test:admin && npm run test:hr && npm run test:recruitment && npm run test:foundation && npm run test:careers",
+    "test:cv-suggestions": "node --experimental-strip-types tests/cv-suggestions.mjs"
   },
   "dependencies": {
     "@gsap/react": "^2.1.2",

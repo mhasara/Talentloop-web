@@ -37,6 +37,60 @@ function safeFileName(name: string) {
   return cleaned || 'candidate-cv.pdf';
 }
 
+function escapeHtml(value: string) {
+  return value.replace(/[&<>"']/g, character => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;',
+  })[character] ?? character);
+}
+
+async function sendApplicationReceiptEmail(email: string, firstName: string, reference: string, vacancyTitle: string) {
+  const apiKey = Deno.env.get('RESEND_API_KEY');
+  const from = Deno.env.get('CANDIDATE_EMAIL_FROM');
+  if (!apiKey || !from) {
+    console.error('Candidate receipt email is not configured', { hasApiKey: Boolean(apiKey), hasFrom: Boolean(from), reference });
+    return false;
+  }
+
+  const safeFirstName = escapeHtml(firstName);
+  const safeReference = escapeHtml(reference);
+  const safeVacancyTitle = escapeHtml(vacancyTitle);
+  const journeyUrl = `${Deno.env.get('PUBLIC_APP_URL') ?? allowedOrigin}/candidate-journey`;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 8_000);
+
+  try {
+    const result = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      signal: controller.signal,
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        from,
+        to: [email],
+        subject: `Application received: ${reference}`,
+        text: `Hi ${firstName},\n\nWe received your application for ${vacancyTitle}. Your private application reference is ${reference}.\n\nTrack your candidate journey: ${journeyUrl}\nUse your reference and this email address to view safe status updates.\n\nThank you.`,
+        html: `<div style="background:#f5f8fc;padding:40px 24px;font-family:Arial,sans-serif;color:#173b63"><div style="max-width:560px;margin:0 auto;text-align:center;background:#fff;padding:40px 28px;border:1px solid #d9e3ef"><div style="font-size:14px;font-weight:700;letter-spacing:1.5px;color:#245d91">APPLICATION RECEIVED</div><h1 style="font-size:30px;margin:22px 0 16px;color:#173b63">Thank you for applying.</h1><p style="font-size:16px;line-height:1.6;color:#5b6f84">Hi ${safeFirstName}, we received your application for <strong>${safeVacancyTitle}</strong>.</p><div style="margin:28px 0;padding:22px 16px;background:#edf4fa;border:1px solid #c5d8eb"><div style="font-size:12px;font-weight:700;letter-spacing:1.2px;color:#5b6f84">YOUR PRIVATE REFERENCE</div><div style="font-size:24px;font-weight:700;margin-top:10px;color:#173b63">${safeReference}</div></div><p style="font-size:14px;line-height:1.6;color:#5b6f84">Use your reference and this email address to follow your application.</p><a href="${journeyUrl}" style="display:inline-block;margin-top:12px;padding:13px 20px;color:#fff;background:#245d91;text-decoration:none;font-weight:700">Open Candidate Journey Center</a></div></div>`,
+      }),
+    });
+    if (!result.ok) {
+      console.error('Candidate receipt email provider rejected the message', { status: result.status, reference });
+      return false;
+    }
+    return true;
+  } catch (error) {
+    console.error('Candidate receipt email delivery failed', { reference, error: error instanceof Error ? error.name : 'unknown' });
+    return false;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 Deno.serve(async request => {
   if (request.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
   if (request.method !== 'POST') return respond({ error: 'Method not allowed' }, 405);
@@ -138,6 +192,12 @@ Deno.serve(async request => {
     }, duplicate ? 409 : unavailable ? 404 : 400);
   }
 
-  return respond(data, 201);
+  const receipt = data as { application_reference?: unknown; vacancy_title?: unknown };
+  let emailSent = false;
+  if (typeof receipt.application_reference === 'string' && typeof receipt.vacancy_title === 'string') {
+    emailSent = await sendApplicationReceiptEmail(email, firstName, receipt.application_reference, receipt.vacancy_title);
+  }
+
+  return respond({ ...data, email_sent: emailSent }, 201);
 });
 

@@ -24,6 +24,7 @@ import { ProtectedRoute } from './routes/ProtectedRoute';
 const CareersPage = lazy(() => import('./features/careers/CareersPage').then(module => ({ default: module.CareersPage })));
 const VacancyPage = lazy(() => import('./features/careers/VacancyPage').then(module => ({ default: module.VacancyPage })));
 const ApplyPage = lazy(() => import('./features/careers/ApplyPage').then(module => ({ default: module.ApplyPage })));
+const CandidateJourneyPage = lazy(() => import('./features/careers/CandidateJourneyPage').then(module => ({ default: module.CandidateJourneyPage })));
 const RecruiterWorkspacePage = lazy(() => import('./pages/recruitment/RoleWorkspaces').then(module => ({ default: module.RecruiterWorkspacePage })));
 const HiringManagerWorkspacePage = lazy(() => import('./pages/recruitment/RoleWorkspaces').then(module => ({ default: module.HiringManagerWorkspacePage })));
 const InterviewerWorkspacePage = lazy(() => import('./pages/recruitment/RoleWorkspaces').then(module => ({ default: module.InterviewerWorkspacePage })));
@@ -52,18 +53,10 @@ function LoginPage() {
       <section className="auth-story">
         <Brand />
         <div className="story-copy">
-          <span className="eyebrow">Workforce intelligence</span>
-          <h1>Build the team you already believe in.</h1>
-          <p>
-            
-          </p>
-          <div className="decision-row" aria-label="Recruitment System decision paths">
-            <span><i className="dot dot-build" />Build</span>
-            <span><i className="dot dot-move" />Move</span>
-            <span><i className="dot dot-hire" />Hire</span>
-          </div>
+          <span className="eyebrow">Your team, connected</span>
+          <h1>A simpler way to manage recruitment.</h1>
+          <p>Review applications, coordinate hiring, and support your team in one place.</p>
         </div>
-        <p className="story-note"></p>
       </section>
 
       <section className="auth-panel">
@@ -73,13 +66,12 @@ function LoginPage() {
             <span aria-hidden="true">◇</span> Secure staff access
           </span>
           <h2>Welcome back</h2>
-          <p className="login-intro"></p>
+          <p className="login-intro">Sign in with your staff account to continue.</p>
           <LoginButton />
           <p className="candidate-help">
             Looking for your next opportunity? <Link to="/careers">Browse open jobs</Link>
           </p>
         </div>
-        <p className="panel-footer"></p>
       </section>
     </main>
   );
@@ -119,6 +111,7 @@ function App() {
       <Route path="/careers" element={<PageLoader><CareersPage /></PageLoader>} />
       <Route path="/careers/:vacancySlug" element={<PageLoader><VacancyPage /></PageLoader>} />
       <Route path="/apply/:vacancySlug" element={<PageLoader><ApplyPage /></PageLoader>} />
+      <Route path="/candidate-journey" element={<PageLoader><CandidateJourneyPage /></PageLoader>} />
       <Route path="/auth/callback" element={<AuthCallbackPage />} />
       <Route path="/set-password" element={<SetPasswordPage />} />
       <Route path="/reset-password" element={<Navigate to="/set-password" replace />} />

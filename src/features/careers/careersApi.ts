@@ -15,6 +15,24 @@ export type PublicVacancy = {
   published_at: string;
 };
 
+export const candidateLocationKey = 'recruitment-system-candidate-location';
+
+export async function resolveBrowserLocation(): Promise<string> {
+  if (!navigator.geolocation) throw new Error('Location is not supported by this browser.');
+  const position = await new Promise<GeolocationPosition>((resolve, reject) => {
+    navigator.geolocation.getCurrentPosition(resolve, reject, { enableHighAccuracy: false, maximumAge: 300000, timeout: 10000 });
+  });
+  const response = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${position.coords.latitude}&lon=${position.coords.longitude}&zoom=10&addressdetails=1`, { headers: { Accept: 'application/json' } });
+  if (!response.ok) throw new Error('Your location could not be resolved.');
+  const payload = await response.json() as { address?: Record<string, string> };
+  const address = payload.address ?? {};
+  const city = address.city ?? address.town ?? address.village ?? address.municipality ?? address.county;
+  const country = address.country;
+  const result = [city, country].filter(Boolean).join(', ');
+  if (!result) throw new Error('Your location could not be resolved.');
+  return result;
+}
+
 function vacancyRows(value: unknown): PublicVacancy[] {
   if (!Array.isArray(value)) return [];
   return value.filter((item): item is PublicVacancy => {
@@ -34,10 +52,25 @@ function vacancyRows(value: unknown): PublicVacancy[] {
   });
 }
 
-export async function getPublicVacancies(slug?: string) {
-  const { data, error } = await supabase.rpc('list_public_vacancies', { p_slug: slug ?? null });
-  if (error) throw new Error('Open vacancies could not be loaded. Please try again.');
-  return vacancyRows(data);
+function matchesLocation(vacancy: PublicVacancy, location: string) {
+  const vacancyLocation = vacancy.location.toLowerCase();
+  if (/\b(remote|global|worldwide)\b/.test(vacancyLocation)) return true;
+  return location.toLowerCase().split(/[^a-z0-9]+/).filter(term => term.length >= 3)
+    .some(term => vacancyLocation.includes(term));
+}
+
+export async function getPublicVacancies(slug?: string, location?: string) {
+  const { data, error } = await supabase.rpc('list_public_vacancies', {
+    p_slug: slug ?? null,
+    p_location: location?.trim() || null,
+  });
+  if (!error) return vacancyRows(data);
+
+  // Keep older deployments usable until the location-aware migration is applied.
+  const fallback = await supabase.rpc('list_public_vacancies', { p_slug: slug ?? null });
+  if (fallback.error) throw new Error('Open vacancies could not be loaded. Please try again.');
+  const rows = vacancyRows(fallback.data);
+  return location?.trim() ? rows.filter(row => matchesLocation(row, location.trim())) : rows;
 }
 
 export type ApplicationForm = {
@@ -61,7 +94,52 @@ export type ApplicationForm = {
 export type ApplicationReceipt = {
   application_reference: string;
   vacancy_title: string;
+  email_sent?: boolean;
 };
+
+export type CandidateJourney = {
+  application_reference: string;
+  candidate_name: string;
+  vacancy_title: string;
+  department: string;
+  location: string;
+  stage: string;
+  stage_label: string;
+  applied_at: string;
+  updated_at: string;
+  next_step: string;
+  timeline: { label: string; occurred_at: string }[];
+};
+
+export async function lookupCandidateJourney(reference: string, email: string) {
+  const { data, error } = await supabase.functions.invoke('candidate-journey', { body: { reference, email } });
+  if (error) throw new Error('Journey status is temporarily unavailable. Please try again.');
+  if (!data || typeof data !== 'object' || typeof data.application_reference !== 'string') {
+    throw new Error('We could not find an application with those details.');
+  }
+  return data as CandidateJourney;
+}
+
+export type ApplicationSuggestion = {
+  suggestions: Partial<Record<keyof ApplicationForm, string | number>>;
+  evidence: { field: string; quote: string }[];
+  human_review_required: true;
+};
+
+export async function suggestApplicationDetails(cv: File) {
+  const body = new FormData();
+  body.set('cv', cv);
+  const { data, error } = await supabase.functions.invoke('suggest-application-details', { body });
+  if (error) {
+    const context = 'context' in error ? error.context : null;
+    if (context instanceof Response) {
+      try { const payload = await context.clone().json() as { error?: unknown }; if (typeof payload.error === 'string') throw new Error(payload.error); } catch (reason) { if (reason instanceof Error && reason.message !== 'Unexpected end of JSON input') throw reason; }
+    }
+    throw new Error('CV autofill is unavailable. Complete the form manually.');
+  }
+  if (!data || typeof data !== 'object' || !data.suggestions || !Array.isArray(data.evidence)) throw new Error('A reliable CV draft could not be prepared.');
+  return data as ApplicationSuggestion;
+}
 
 export async function submitPublicApplication(vacancySlug: string, application: ApplicationForm) {
   const body = new FormData();

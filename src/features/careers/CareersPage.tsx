@@ -1,31 +1,72 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 
-import { BorderGlow } from '../../components/react-bits/BorderGlow';
-import { Folder } from '../../components/react-bits/Folder';
-import { FoldText } from '../../components/react-bits/FoldText';
-import { LineSidebar } from '../../components/react-bits/LineSidebar';
-import { ProfileCard } from '../../components/react-bits/ProfileCard';
-import { SpecularButton } from '../../components/react-bits/SpecularButton';
-import { SplitText } from '../../components/react-bits/SplitText';
 import { CareersLayout, JobMeta } from './CareersLayout';
-import { getPublicVacancies, type PublicVacancy } from './careersApi';
+import { candidateLocationKey, getPublicVacancies, resolveBrowserLocation, type PublicVacancy } from './careersApi';
+
+const smartApplyKey = 'recruitment-system-smart-apply';
 
 export function CareersPage() {
   const [vacancies, setVacancies] = useState<PublicVacancy[]>([]);
   const [search, setSearch] = useState('');
   const [department, setDepartment] = useState('ALL');
+  const [location, setLocation] = useState('');
+  const [locationFilter, setLocationFilter] = useState('');
+  const [locationStatus, setLocationStatus] = useState<'locating' | 'ready' | 'unavailable'>('locating');
+  const [profileName, setProfileName] = useState('Candidate profile');
+  const [profileReady, setProfileReady] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
   useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(smartApplyKey) ?? 'null') as { firstName?: string; lastName?: string; email?: string } | null;
+      if (saved && typeof saved === 'object') {
+        setProfileName([saved.firstName, saved.lastName].filter(Boolean).join(' ') || 'Candidate profile');
+        setProfileReady(Boolean(saved.firstName && saved.lastName && saved.email));
+      }
+    } catch { localStorage.removeItem(smartApplyKey); }
+
+    const savedLocation = sessionStorage.getItem(candidateLocationKey);
+    if (savedLocation) {
+      setLocation(savedLocation);
+      setLocationFilter(savedLocation);
+      setLocationStatus('ready');
+      return undefined;
+    }
+    void resolveBrowserLocation()
+      .then(foundLocation => {
+        sessionStorage.setItem(candidateLocationKey, foundLocation);
+        setLocation(foundLocation);
+        setLocationFilter(foundLocation);
+        setLocationStatus('ready');
+      })
+      .catch(() => setLocationStatus('unavailable'));
+    return undefined;
+  }, []);
+
+  useEffect(() => {
     let active = true;
-    void getPublicVacancies()
+    setLoading(true);
+    setError('');
+    void getPublicVacancies(undefined, locationFilter)
       .then(rows => { if (active) setVacancies(rows); })
       .catch(reason => { if (active) setError(reason instanceof Error ? reason.message : 'Vacancies could not be loaded.'); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, []);
+  }, [locationFilter]);
+
+  function retryLocation() {
+    setLocationStatus('locating');
+    void resolveBrowserLocation()
+      .then(foundLocation => {
+        sessionStorage.setItem(candidateLocationKey, foundLocation);
+        setLocation(foundLocation);
+        setLocationFilter(foundLocation);
+        setLocationStatus('ready');
+      })
+      .catch(() => setLocationStatus('unavailable'));
+  }
 
   const departments = useMemo(() => [...new Set(vacancies.map(item => item.department))].sort(), [vacancies]);
   const filtered = useMemo(() => {
@@ -36,59 +77,60 @@ export function CareersPage() {
 
   return (
     <CareersLayout>
-      <section className="careers-hero">
+      <section className="careers-hero candidate-hero">
         <div className="careers-hero-copy">
-          <span className="careers-kicker"><i /> Thoughtful work. Real growth.</span>
-          <h1><FoldText text="Build what matters, with people who care." splitBy="word" hinge="top" duration={0.72} stagger={0.075} perspective={850} creaseShading={0.28} fontSize="inherit" fontWeight={750} color="inherit" /></h1>
-          <SplitText tag="p" text="Find a role where your ideas are heard, your craft keeps growing, and the work makes a meaningful difference." splitType="words" delay={28} duration={0.7} from={{ opacity: 0, y: 22 }} to={{ opacity: 1, y: 0 }} threshold={0} rootMargin="0px" textAlign="left" />
-          <div className="careers-hero-actions">
-            <SpecularButton size="lg" radius={14} tint="#176b53" autoAnimate onClick={() => document.getElementById('open-positions-title')?.scrollIntoView({ behavior: 'smooth' })}>Explore open roles <span aria-hidden="true">↘</span></SpecularButton>
-            <span className="hero-trust"><i>✓</i> Secure, private applications</span>
-          </div>
-          <div className="hero-metrics"><span><strong>{vacancies.length || '—'}</strong> roles open</span><span><strong>Human</strong> reviewed</span><span><strong>Private</strong> CV storage</span></div>
+          <span className="careers-kicker">Candidate journey center</span>
+          <h1>Find work that fits your life.</h1>
+          <p>Start with roles near you, widen the search whenever you want, and apply with a profile that remembers the details you have already shared.</p>
+          <div className="hero-actions"><a className="career-primary" href="#open-positions-title">Explore vacancies <span aria-hidden="true">&rarr;</span></a><a className="hero-secondary" href="#candidate-profile">View my profile</a></div>
         </div>
-        <div className="careers-hero-art" aria-label="Candidate opportunity profile">
-          <span className="hero-float hero-float-one">New opportunities</span><span className="hero-float hero-float-two">People-first hiring</span>
-          <ProfileCard name="Your next chapter" title="Starts with one thoughtful application" handle="future-teammate" status="Applications open" contactText="View roles" onContactClick={() => document.getElementById('open-positions-title')?.scrollIntoView({ behavior: 'smooth' })} />
+        <div className="journey-preview" aria-label="Candidate journey steps">
+          <div className="journey-preview-heading"><span className="journey-icon">01</span><div><strong>One profile, many applications</strong><span>Save the basics once. Review before every submission.</span></div></div>
+          <div className="journey-line"><span className="journey-line-fill" /></div>
+          <div className="journey-preview-steps"><span>Discover</span><span>Quick apply</span><span>Track progress</span></div>
         </div>
       </section>
 
-      <section className="application-journey" aria-label="Application journey">
-        <div className="journey-folder"><Folder color="#78c8aa" size={1.3} items={[<span key="cv">CV</span>,<span key="profile">Profile</span>,<span key="role">Role</span>]} /></div>
-        <div className="journey-copy"><span className="careers-kicker">One clear application</span><h2>Your experience, organized with care.</h2><p>Choose a role, share the essentials, and receive a private reference you can keep.</p></div>
-        <ol><li><span>01</span>Explore</li><li><span>02</span>Apply securely</li><li><span>03</span>Human review</li></ol>
+      <section className="candidate-dashboard" aria-label="Candidate profile and actions">
+        <aside className="candidate-profile-card" id="candidate-profile">
+          <div className="profile-card-top"><span className="profile-avatar" aria-hidden="true">{profileName.slice(0, 1).toUpperCase()}</span><span className="profile-status">{profileReady ? 'Ready to apply' : 'Get started'}</span></div>
+          <h2>{profileName}</h2>
+          <p>{profileReady ? 'Your saved details can shorten the next application.' : 'Complete an application once and reuse your details on this device.'}</p>
+          <div className="profile-progress"><span><i style={{ width: profileReady ? '72%' : '18%' }} /></span><strong>{profileReady ? '72%' : '18%'} complete</strong></div>
+          <Link className="profile-action" to={filtered[0] ? `/apply/${filtered[0].slug}` : '/careers'}>{profileReady ? 'Continue to a role' : 'Build my profile'} <span aria-hidden="true">&rarr;</span></Link>
+          <small>CV and consent are never stored in your browser.</small>
+        </aside>
+        <div className="candidate-actions-grid">
+          <a className="candidate-action-card" href="#open-positions-title"><span className="action-symbol" aria-hidden="true">⌕</span><strong>Discover jobs</strong><span>Search by title, skill, department, or place.</span></a>
+          <div className="candidate-action-card"><span className="action-symbol" aria-hidden="true">↗</span><strong>Smart Apply</strong><span>Saved details and CV suggestions reduce repeat typing.</span><b>{profileReady ? 'Profile ready' : 'Starts with your first application'}</b></div>
+          <div className="candidate-action-card"><span className="action-symbol" aria-hidden="true">◷</span><strong>Stay informed</strong><span>Keep your private reference to check what happens next.</span><b>Human review at every decision</b></div>
+        </div>
       </section>
 
       <section className="careers-content" aria-labelledby="open-positions-title">
         <div className="careers-heading">
-          <div><span className="careers-kicker">Find your place</span><h2 id="open-positions-title">Open positions</h2><p>Search by craft, skill, team or location.</p></div>
-          <div className="job-filters">
-            <label><span>Search jobs</span><input type="search" placeholder="Title, skill or location" value={search} onChange={event => setSearch(event.target.value)} /></label>
-          </div>
+          <div><span className="careers-kicker">Your opportunities</span><h2 id="open-positions-title" tabIndex={-1}>{locationFilter ? `Roles near ${location}` : 'All open vacancies'}</h2><p>{locationFilter ? 'Local, remote, and global roles are included. Switch to see every vacancy.' : 'Every currently published role, wherever it is based.'}</p></div>
+          {!loading && !error && <span className="results-count" role="status">{filtered.length} {filtered.length === 1 ? 'vacancy' : 'vacancies'}</span>}
         </div>
-
+        <div className="vacancy-view-switch" role="group" aria-label="Vacancy scope">
+          <button type="button" className={locationFilter ? 'is-active' : ''} onClick={() => location && setLocationFilter(location)} disabled={!location}>{locationStatus === 'ready' ? `Near ${location}` : 'Near me'}</button>
+          <button type="button" className={!locationFilter ? 'is-active' : ''} onClick={() => setLocationFilter('')}>All vacancies</button>
+          {locationStatus === 'unavailable' && <button type="button" className="location-refresh" onClick={retryLocation}>Use my location</button>}
+        </div>
+        <div className="job-filters">
+          <div className="job-filter-field"><label htmlFor="job-search">Search vacancies</label><input id="job-search" type="search" placeholder="Try “designer” or “data”" value={search} onChange={event => setSearch(event.target.value)} /></div>
+          <div className="job-filter-field"><label htmlFor="job-department">Department</label><select id="job-department" value={department} onChange={event => setDepartment(event.target.value)}><option value="ALL">All departments</option>{departments.map(name => <option key={name} value={name}>{name}</option>)}</select></div>
+          <div className="job-filter-field location-filter"><label>Location preference</label><div className="location-detected"><span>{locationStatus === 'locating' ? 'Finding your area…' : locationStatus === 'ready' ? location : 'Location not set'}</span>{locationStatus !== 'locating' && <button type="button" onClick={retryLocation}>{locationStatus === 'ready' ? 'Refresh' : 'Try again'}</button>}</div></div>
+        </div>
         <div className="career-browser">
-          <aside className="career-departments"><span>Departments</span><LineSidebar key={departments.join('|')} items={['All roles', ...departments]} defaultActive={0} showIndex={false} markerLength={34} itemGap={13} maxShift={10} onItemClick={(_, label) => setDepartment(label === 'All roles' ? 'ALL' : label)} /></aside>
-          <div>
-            {loading && <div className="career-state" role="status"><span className="career-loader" />Loading open positions…</div>}
-            {error && <div className="career-state career-error" role="alert"><strong>Jobs are temporarily unavailable.</strong><span>{error}</span><button onClick={() => window.location.reload()}>Try again</button></div>}
-            {!loading && !error && filtered.length === 0 && <div className="career-state"><strong>No matching roles</strong><span>Try a different search or check back later.</span></div>}
-            <div className="job-list">
-              {filtered.map((vacancy, index) => <BorderGlow key={vacancy.slug} className="job-glow-card" backgroundColor="#ffffff" borderRadius={18} edgeSensitivity={34} glowColor="158 58 50" glowRadius={24} glowIntensity={0.32} animated={index === 0} colors={['#8bd8bc','#b6d9f5','#dac8f3']}>
-                <article className="job-listing">
-                  <div>
-                    <div className="job-listing-top"><span className="job-department">{vacancy.department}</span><code>{vacancy.reference}</code></div>
-                    <h3><Link to={`/careers/${vacancy.slug}`}>{vacancy.title}</Link></h3>
-                    <JobMeta location={vacancy.location} type={vacancy.employment_type} openings={vacancy.openings} />
-                    <div className="skill-row">{vacancy.required_skills.slice(0, 5).map(skill => <span key={skill}>{skill}</span>)}</div>
-                  </div>
-                  <div className="job-listing-action">
-                    <small>Apply by {new Date(`${vacancy.application_deadline}T00:00:00`).toLocaleDateString()}</small>
-                    <Link to={`/careers/${vacancy.slug}`}>View role <span aria-hidden="true">↗</span></Link>
-                  </div>
-                </article>
-              </BorderGlow>)}
-            </div>
+          {loading && <div className="career-state" role="status"><span className="career-loader" />Loading vacancies…</div>}
+          {error && <div className="career-state career-error" role="alert"><strong>Vacancies are temporarily unavailable.</strong><span>Please try again in a moment.</span><button onClick={() => window.location.reload()}>Try again</button></div>}
+          {!loading && !error && filtered.length === 0 && <div className="career-state"><strong>{locationFilter ? 'No roles match this area yet' : vacancies.length ? 'No vacancies match your search' : 'No open vacancies right now'}</strong><span>{locationFilter ? 'Try all vacancies to see opportunities beyond your location.' : vacancies.length ? 'Try another keyword or department.' : 'Please check back for new opportunities.'}</span>{(vacancies.length > 0 || locationFilter) && <button onClick={() => { setSearch(''); setDepartment('ALL'); setLocationFilter(''); }}>Show all vacancies</button>}</div>}
+          <div className="job-list">
+            {filtered.map(vacancy => <article key={vacancy.slug} className="job-listing">
+              <div className="job-listing-main"><div className="job-listing-top"><span className="job-department">{vacancy.department}</span><span className="vacancy-fit">{locationFilter ? 'Near you' : /remote|global|worldwide/i.test(vacancy.location) ? 'Remote friendly' : 'Open role'}</span><code>{vacancy.reference}</code></div><h3><Link to={`/careers/${vacancy.slug}`}>{vacancy.title}</Link></h3><JobMeta location={vacancy.location} type={vacancy.employment_type} openings={vacancy.openings} /><div className="skill-row">{vacancy.required_skills.slice(0, 5).map(skill => <span key={skill}>{skill}</span>)}</div></div>
+              <div className="job-listing-action"><small>Apply by {new Date(`${vacancy.application_deadline}T00:00:00`).toLocaleDateString()}</small><Link to={`/careers/${vacancy.slug}`}>View vacancy <span aria-hidden="true">&rarr;</span></Link></div>
+            </article>)}
           </div>
         </div>
       </section>

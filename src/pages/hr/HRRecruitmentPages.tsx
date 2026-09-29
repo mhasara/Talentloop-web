@@ -26,71 +26,30 @@ function Shell({ label, title, text, children }: { label: string; title: string;
 
 export function HRHiringRequestsPage() {
   const [items, setItems] = useState<Request[]>([]);
-  const [managers, setManagers] = useState<StaffOption[]>([]);
-  const [loadingManagers, setLoadingManagers] = useState(true);
   const [error, setError] = useState('');
   const [rationale, setRationale] = useState<Record<string, string>>({});
-  const [form, setForm] = useState({ title: '', department: '', manager: '', justification: '', positions: 1, deadline: '' });
 
   const load = useCallback(async () => {
-    setLoadingManagers(true);
-    const [requestsResult, managersResult] = await Promise.all([
-      supabase.from('hiring_requests').select('*,staff_profiles!hiring_manager_id(full_name)').order('created_at', { ascending: false }),
-      supabase.rpc('list_recruitment_assignees', { p_role: 'HIRING_MANAGER' }),
-    ]);
-    const failure = requestsResult.error ?? managersResult.error;
+    const { data, error: requestsError } = await supabase.from('hiring_requests').select('*,staff_profiles!hiring_manager_id(full_name)').order('created_at', { ascending: false });
+    const failure = requestsError;
     setError(failure ? `Unable to load recruitment options: ${failure.message}` : '');
-    setItems((requestsResult.data ?? []) as Request[]);
-    setManagers((managersResult.data ?? []) as StaffOption[]);
-    setLoadingManagers(false);
+    setItems((data ?? []) as Request[]);
   }, []);
 
   /* oxlint-disable react/set-state-in-effect -- synchronize this page with Supabase records. */
   useEffect(() => { void load(); }, [load]);
   /* oxlint-enable react/set-state-in-effect */
 
-  async function save(event: FormEvent) {
-    event.preventDefault();
-    const { error: saveError } = await supabase.rpc('save_hiring_request', {
-      p_id: null, p_title: form.title, p_department: form.department, p_manager: form.manager,
-      p_justification: form.justification, p_positions: form.positions, p_deadline: form.deadline,
-      p_workflow: null, p_scorecard: null, p_submit: true,
-    });
-    if (saveError) setError(saveError.message);
-    else {
-      setForm({ title: '', department: '', manager: '', justification: '', positions: 1, deadline: '' });
-      await load();
-    }
-  }
-
   async function decide(id: string, status: string) {
     const { error: decisionError } = await supabase.rpc('decide_hiring_request', { p_id: id, p_decision: status, p_rationale: rationale[id] ?? '' });
     if (decisionError) setError(decisionError.message); else await load();
   }
 
-  const managerPlaceholder = loadingManagers ? 'Loading managers…' : managers.length ? 'Select manager' : 'No active hiring managers';
-  return <Shell label="Recruitment" title="Hiring requests" text="Create, review and approve documented hiring needs before opening a vacancy.">
+  return <Shell label="Recruitment" title="Hiring request approvals" text="Review hiring needs submitted by Hiring Managers before a vacancy is opened.">
     {error && <p className="error-banner" role="alert">{error}</p>}
     <div className="configuration-grid">
-      <form className="admin-card capability-form" onSubmit={save}>
-        <h2>New hiring request</h2>
-        <label>Role title<input required minLength={3} value={form.title} onChange={event => setForm({ ...form, title: event.target.value })} /></label>
-        <label>Department<input required minLength={2} value={form.department} onChange={event => setForm({ ...form, department: event.target.value })} /></label>
-        <label>Hiring manager
-          <select required disabled={loadingManagers || managers.length === 0} value={form.manager} onChange={event => setForm({ ...form, manager: event.target.value })}>
-            <option value="">{managerPlaceholder}</option>
-            {managers.map(manager => <option value={manager.user_id} key={manager.user_id}>{manager.full_name}</option>)}
-          </select>
-        </label>
-        {!loadingManagers && managers.length === 0 && !error && <p className="field-help assignment-help">Create or activate a user with the Hiring Manager role in Admin → Staff Accounts.</p>}
-        <label>Business justification<textarea required minLength={20} rows={5} value={form.justification} onChange={event => setForm({ ...form, justification: event.target.value })} /></label>
-        <div className="form-pair">
-          <label>Positions<input type="number" min={1} max={999} value={form.positions} onChange={event => setForm({ ...form, positions: Number(event.target.value) })} /></label>
-          <label>Application deadline<input required type="date" min={new Date().toISOString().slice(0, 10)} value={form.deadline} onChange={event => setForm({ ...form, deadline: event.target.value })} /></label>
-        </div>
-        <button className="primary-button" disabled={loadingManagers || managers.length === 0}>Submit for approval</button>
-      </form>
       <section className="capability-list">
+        <div className="admin-card approval-card"><h2>Requests awaiting your decision</h2><p>Hiring Managers submit workforce needs here. Approve or reject each request with a documented reason.</p></div>
         {items.map(item => <article className="admin-card approval-card" key={item.id}>
           <div className="capability-row-head"><div><h2>{item.title}</h2><small>{item.department} · {item.positions} position(s) · Deadline {item.application_deadline}</small></div><span className="count-badge">{item.status}</span></div>
           <p>{item.justification}</p>
@@ -107,6 +66,7 @@ export function HRVacanciesPage() {
   const [recruiters, setRecruiters] = useState<StaffOption[]>([]);
   const [loadingRecruiters, setLoadingRecruiters] = useState(true);
   const [error, setError] = useState('');
+  const [busyVacancy, setBusyVacancy] = useState<string | null>(null);
   const [form, setForm] = useState({ request: '', title: '', department: '', location: '', type: 'FULL_TIME', description: '', requirements: '', skills: '', deadline: '', recruiter: '', status: 'DRAFT' });
 
   const load = useCallback(async () => {
@@ -140,6 +100,13 @@ export function HRVacanciesPage() {
     if (saveError) setError(saveError.message); else await load();
   }
 
+  async function changeStatus(id: string, status: 'OPEN' | 'PAUSED' | 'CLOSED') {
+    setBusyVacancy(id); setError('');
+    const { error: statusError } = await supabase.rpc('change_vacancy_status', { p_vacancy: id, p_status: status });
+    if (statusError) setError(statusError.message); else await load();
+    setBusyVacancy(null);
+  }
+
   return <Shell label="Recruitment" title="Vacancies" text="Open vacancies only after an approved hiring request. Assign ownership and keep requirements explicit.">
     {error && <p className="error-banner" role="alert">{error}</p>}
     <div className="configuration-grid">
@@ -167,7 +134,7 @@ export function HRVacanciesPage() {
         <button className="primary-button" disabled={requests.length === 0}>Save vacancy</button>
       </form>
       <section className="capability-list">
-        {items.map(vacancy => <article className="admin-card capability-row" key={vacancy.id}><div className="capability-row-head"><div><code>{vacancy.reference}</code><h2>{vacancy.title}</h2></div><span className="count-badge">{vacancy.status}</span></div><p>{vacancy.description}</p><small>{vacancy.department} · {vacancy.location} · Deadline {vacancy.application_deadline}</small></article>)}
+        {items.map(vacancy => <article className="admin-card capability-row" key={vacancy.id}><div className="capability-row-head"><div><code>{vacancy.reference}</code><h2>{vacancy.title}</h2></div><span className="count-badge">{vacancy.status}</span></div><p>{vacancy.description}</p><small>{vacancy.department} · {vacancy.location} · Deadline {vacancy.application_deadline}</small><div className="button-row vacancy-actions"><button disabled={busyVacancy === vacancy.id || vacancy.status === 'OPEN'} onClick={() => void changeStatus(vacancy.id, 'OPEN')}>Open</button><button disabled={busyVacancy === vacancy.id || vacancy.status !== 'OPEN'} onClick={() => void changeStatus(vacancy.id, 'PAUSED')}>Pause</button><button disabled={busyVacancy === vacancy.id || vacancy.status === 'CLOSED'} onClick={() => void changeStatus(vacancy.id, 'CLOSED')}>Remove</button></div></article>)}
       </section>
     </div>
   </Shell>;

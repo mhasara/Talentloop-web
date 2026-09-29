@@ -1,2 +1,15 @@
 [functions.submit-application]
 verify_jwt = false
+
+[functions.candidate-journey]
+verify_jwt = false
+
+# The handler validates the staff JWT with Auth and checks active HR access itself.
+[functions.suggest-cv-details]
+verify_jwt = false
+
+[functions.suggest-application-details]
+verify_jwt = false
+
+[functions.candidate-match-agent]
+verify_jwt = false

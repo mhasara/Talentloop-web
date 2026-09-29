@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 
-import '../../components/react-bits/react-bits.css';
 import './careers.css';
 import './careers-modern.css';
 
@@ -11,14 +10,14 @@ export function CareersLayout({ children }: { children: ReactNode }) {
       <header className="careers-nav">
         <Link className="careers-brand" to="/careers" aria-label="Recruitment System careers home">
           <span aria-hidden="true">∞</span>
-          <span>Recruitment System <small>Careers</small></span>
+          <span>Recruitment System</span>
         </Link>
-        <Link className="staff-login-link" to="/login">Staff sign in</Link>
+        <nav className="careers-nav-actions" aria-label="Candidate and staff navigation"><Link className="journey-nav-link" to="/candidate-journey">Journey Center</Link><Link className="staff-login-link" to="/login">Staff sign in</Link></nav>
       </header>
       {children}
       <footer className="careers-footer">
-        <span>Recruitment System Careers</span>
-        <span>Applications are reviewed by people. AI tools do not make hiring decisions.</span>
+        <span>Recruitment System</span>
+        <span>Your information is private. Our team reviews every application.</span>
       </footer>
     </main>
   );
