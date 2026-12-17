@@ -1,70 +1,19 @@
-# Recruitment System Implementation Roadmap
+# Hiring Evidence Resolution Roadmap
 
-Each phase must pass functional, authorization and RLS tests before the next phase begins.
+## Current architecture
 
-## 1. Authentication and staff access — in progress
+Public: Careers, Job Details, Apply.
 
-- Supabase email/password authentication
-- Staff profiles with six human roles and normalized permission assignments
-- Permission-protected routes and dashboards
-- HR invitations and activation/deactivation Edge Function
-- Append-only audit logs with actor and before/after metadata
-- Database authorization helpers and RLS/security regression tests
-- Remaining for Phase 2: role/permission assignment UI and typed department administration
+Candidate: Dashboard, Applications, Evidence, Evidence Requests, Challenges, Assessments, Notifications, Profile.
 
-## 2. HR onboarding
+HR: Dashboard, Jobs, Job Reality, Applications, Evidence Review, Evidence Requests, Challenges, Assessments, Interview Planning, Hiring Decisions, Analytics.
 
-- Onboarding templates and tasks
-- Employee onboarding instances
-- Private employee document storage
-- Task ownership, deadlines, approval and reminders
-- 30/60/90-day reviews
+Admin: Dashboard, Users, HR Users, Security, Audit Logs, Settings.
 
-## 3. Organization and capability
+## Next development phase
 
-- Departments, job roles and role requirements
-- Skills graph and verification
-- Employee skills and proficiency history
-- Capability requests and approvals
-- Explainable BUILD/MOVE/HIRE analysis with human decisions
-
-## 4. Internal mobility
-
-- Talent search and skill-gap analysis
-- Internal opportunities
-- Employee interest and applications
-- Transfer review without automatic employment decisions
-
-## 5. External recruitment
-
-- Vacancies generated only from approved HIRE decisions
-- Separate candidates and applications domains
-- Public career portal and private document storage
-- Duplicate candidate controls
-- Public application references and email OTP status access
-
-## 6. Recruitment workflow
-
-- Configurable stages and history
-- Interviews, structured scorecards and feedback
-- Candidate communications and scheduling
-- Offers and approvals
-- Recruitment SLAs, tasks and escalation
-
-## 7. Automation and analytics
-
-- Trigger → Condition → Action engine
-- Safe reminders, alerts and task creation
-- Quality-of-hire, sourcing and interview-effectiveness analytics
-- Retention expiry, anonymization and compliance reporting
-
-## Cross-cutting completion requirements
-
-- RLS and least privilege for every table
-- Server validation for sensitive mutations
-- Private Storage with short-lived signed access
-- Rate limits for public endpoints
-- Audit logs for sensitive actions
-- Consent and retention enforcement
-- Explainability and mandatory human employment decisions
-- Unit, integration, RLS and end-to-end tests
+1. Complete requirement and job reality editing with normalized records and evidence links.
+2. Replace list-to-workspace navigation with task-specific candidate and HR queues.
+3. Add end-to-end browser tests for CV autofill, candidate account creation, evidence resolution, and human decisions.
+4. Review retained legacy database APIs and migrate dependent data before future retirement.
+5. Split the main JavaScript bundle and complete accessibility checks.

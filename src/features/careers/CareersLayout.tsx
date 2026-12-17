@@ -1,10 +1,12 @@
 import type { ReactNode } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 
 import './careers.css';
 import './careers-modern.css';
+import '../../redesign.css';
 
 export function CareersLayout({ children }: { children: ReactNode }) {
+  const candidatePage=useLocation().pathname.startsWith('/candidate/');
   return (
     <main className="careers-page">
       <header className="careers-nav">
@@ -12,7 +14,7 @@ export function CareersLayout({ children }: { children: ReactNode }) {
           <span aria-hidden="true">∞</span>
           <span>Recruitment System</span>
         </Link>
-        <nav className="careers-nav-actions" aria-label="Candidate and staff navigation"><Link className="journey-nav-link" to="/candidate-journey">Journey Center</Link><Link className="staff-login-link" to="/login">Staff sign in</Link></nav>
+        {!candidatePage && <nav className="careers-nav-actions" aria-label="Public navigation"><Link className="journey-nav-link" to="/candidate/dashboard">Candidate dashboard</Link><Link className="staff-login-link" to="/login">Staff sign in</Link></nav>}
       </header>
       {children}
       <footer className="careers-footer">

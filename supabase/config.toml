@@ -1,15 +1,62 @@
+[auth]
+additional_redirect_urls = ["http://localhost:5173/auth/callback", "http://localhost:5173/auth/callback?next=/", "http://localhost:5173/auth/callback?next=/set-password", "http://localhost:5173/dashboard", "http://localhost:5173/candidate/dashboard", "http://localhost:5174/candidate/dashboard", "http://127.0.0.1:5173/candidate/dashboard", "http://127.0.0.1:5174/candidate/dashboard", "http://localhost:5173/apply/**", "http://localhost:5174/apply/**", "http://127.0.0.1:5173/apply/**", "http://127.0.0.1:5174/apply/**"]
+
+[auth.email.smtp]
+# The previous custom SMTP host was a localhost web URL, so Supabase could not
+# deliver confirmation messages. Use Supabase-managed email until valid SMTP
+# credentials are configured in the dashboard.
+enabled = false
+
 [functions.submit-application]
 verify_jwt = false
 
 [functions.candidate-journey]
 verify_jwt = false
 
-# The handler validates the staff JWT with Auth and checks active HR access itself.
-[functions.suggest-cv-details]
+[functions.candidate-document-access]
 verify_jwt = false
 
 [functions.suggest-application-details]
 verify_jwt = false
 
-[functions.candidate-match-agent]
+[functions.upload-evidence-document]
+verify_jwt = false
+
+[functions.evidence-ai]
+verify_jwt = false
+
+[functions.process-scheduling-recovery]
+verify_jwt = false
+
+[functions.process-voice-scheduling-intent]
+verify_jwt = false
+
+[functions.voice-scheduling-webhook]
+verify_jwt = false
+
+[functions.candidate-evidence-assistant]
+verify_jwt = false
+
+[functions.respond-to-decision-checkpoint]
+verify_jwt = false
+
+[functions.candidate-library-document-access]
+verify_jwt = false
+
+[functions.find-hidden-capabilities]
+verify_jwt = false
+
+[functions.generate-candidate-growth-report]
+verify_jwt = false
+
+[functions.hr-evidence-assistant]
+verify_jwt = false
+
+[functions.hr-job-reality-assistant]
+verify_jwt = false
+
+[functions.hr-job-evidence-assistant]
+verify_jwt = false
+
+[functions.hr-interview-plan]
 verify_jwt = false

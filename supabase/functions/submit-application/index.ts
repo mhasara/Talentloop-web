@@ -47,18 +47,19 @@ function escapeHtml(value: string) {
   })[character] ?? character);
 }
 
-async function sendApplicationReceiptEmail(email: string, firstName: string, reference: string, vacancyTitle: string) {
+type EmailDeliveryResult = { sent: boolean; reason?: 'missing_configuration' | 'provider_rejected' | 'provider_unavailable' };
+
+async function sendApplicationReceiptEmail(email: string, firstName: string, vacancyTitle: string): Promise<EmailDeliveryResult> {
   const apiKey = Deno.env.get('RESEND_API_KEY');
   const from = Deno.env.get('CANDIDATE_EMAIL_FROM');
   if (!apiKey || !from) {
-    console.error('Candidate receipt email is not configured', { hasApiKey: Boolean(apiKey), hasFrom: Boolean(from), reference });
-    return false;
+    console.error('Candidate receipt email is not configured', { hasApiKey: Boolean(apiKey), hasFrom: Boolean(from) });
+    return { sent: false, reason: 'missing_configuration' };
   }
 
   const safeFirstName = escapeHtml(firstName);
-  const safeReference = escapeHtml(reference);
   const safeVacancyTitle = escapeHtml(vacancyTitle);
-  const journeyUrl = `${Deno.env.get('PUBLIC_APP_URL') ?? allowedOrigin}/candidate-journey`;
+  const journeyUrl = `${Deno.env.get('PUBLIC_APP_URL') ?? allowedOrigin}/candidate/dashboard`;
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 8_000);
 
@@ -73,19 +74,20 @@ async function sendApplicationReceiptEmail(email: string, firstName: string, ref
       body: JSON.stringify({
         from,
         to: [email],
-        subject: `Application received: ${reference}`,
-        text: `Hi ${firstName},\n\nWe received your application for ${vacancyTitle}. Your private application reference is ${reference}.\n\nTrack your candidate journey: ${journeyUrl}\nUse your reference and this email address to view safe status updates.\n\nThank you.`,
-        html: `<div style="background:#f5f8fc;padding:40px 24px;font-family:Arial,sans-serif;color:#173b63"><div style="max-width:560px;margin:0 auto;text-align:center;background:#fff;padding:40px 28px;border:1px solid #d9e3ef"><div style="font-size:14px;font-weight:700;letter-spacing:1.5px;color:#245d91">APPLICATION RECEIVED</div><h1 style="font-size:30px;margin:22px 0 16px;color:#173b63">Thank you for applying.</h1><p style="font-size:16px;line-height:1.6;color:#5b6f84">Hi ${safeFirstName}, we received your application for <strong>${safeVacancyTitle}</strong>.</p><div style="margin:28px 0;padding:22px 16px;background:#edf4fa;border:1px solid #c5d8eb"><div style="font-size:12px;font-weight:700;letter-spacing:1.2px;color:#5b6f84">YOUR PRIVATE REFERENCE</div><div style="font-size:24px;font-weight:700;margin-top:10px;color:#173b63">${safeReference}</div></div><p style="font-size:14px;line-height:1.6;color:#5b6f84">Use your reference and this email address to follow your application.</p><a href="${journeyUrl}" style="display:inline-block;margin-top:12px;padding:13px 20px;color:#fff;background:#245d91;text-decoration:none;font-weight:700">Open Candidate Journey Center</a></div></div>`,
+        subject: 'Application received',
+        text: `Hi ${firstName},\n\nWe received your application for ${vacancyTitle}.\n\nOpen your candidate dashboard: ${journeyUrl}\nSign in with this email address and the password you created to view updates.\n\nThank you.`,
+        html: `<div style="background:#f5f8fc;padding:40px 24px;font-family:Arial,sans-serif;color:#173b63"><div style="max-width:560px;margin:0 auto;text-align:center;background:#fff;padding:40px 28px;border:1px solid #d9e3ef"><div style="font-size:14px;font-weight:700;letter-spacing:1.5px;color:#245d91">APPLICATION RECEIVED</div><h1 style="font-size:30px;margin:22px 0 16px;color:#173b63">Thank you for applying.</h1><p style="font-size:16px;line-height:1.6;color:#5b6f84">Hi ${safeFirstName}, we received your application for <strong>${safeVacancyTitle}</strong>.</p><p style="font-size:14px;line-height:1.6;color:#5b6f84">Sign in with this email address and the password you created to follow your application.</p><a href="${journeyUrl}" style="display:inline-block;margin-top:12px;padding:13px 20px;color:#fff;background:#245d91;text-decoration:none;font-weight:700">Open candidate dashboard</a></div></div>`,
       }),
     });
     if (!result.ok) {
-      console.error('Candidate receipt email provider rejected the message', { status: result.status, reference });
-      return false;
+      const providerBody = await result.text();
+      console.error('Candidate receipt email provider rejected the message', { status: result.status, providerBody: providerBody.slice(0, 500) });
+      return { sent: false, reason: 'provider_rejected' };
     }
-    return true;
+    return { sent: true };
   } catch (error) {
-    console.error('Candidate receipt email delivery failed', { reference, error: error instanceof Error ? error.name : 'unknown' });
-    return false;
+    console.error('Candidate receipt email delivery failed', { error: error instanceof Error ? error.name : 'unknown' });
+    return { sent: false, reason: 'provider_unavailable' };
   } finally {
     clearTimeout(timeout);
   }
@@ -94,6 +96,7 @@ async function sendApplicationReceiptEmail(email: string, firstName: string, ref
 Deno.serve(async request => {
   if (request.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
   if (request.method !== 'POST') return respond({ error: 'Method not allowed' }, 405);
+  if (Number(request.headers.get('Content-Length') ?? 0) > 10 * 1024 * 1024 + 131072) return respond({ error: 'Application upload is too large' }, 413);
 
   const supabaseUrl = Deno.env.get('SUPABASE_URL');
   const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
@@ -127,6 +130,9 @@ Deno.serve(async request => {
   const githubUrl = optionalUrl(github);
   const linkedinUrl = optionalUrl(linkedin);
   const cv = form.get('cv');
+  const previewDraft = value(form, 'previewDraftId', 40);
+  const correctionText = value(form, 'cvCorrections', 30000);
+  const answersText = value(form, 'adaptiveAnswers', 12000);
 
   const detailsInvalid = !slugPattern.test(vacancySlug)
     || firstName.length < 1 || lastName.length < 1
@@ -151,6 +157,28 @@ Deno.serve(async request => {
   const admin = createClient(supabaseUrl, serviceKey, {
     auth: { autoRefreshToken: false, persistSession: false },
   });
+  let previewUserId = '';
+  let corrections: Record<string, unknown> = {};
+  let answers: unknown[] = [];
+  let cvHash = '';
+  if (previewDraft) {
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(previewDraft)
+      || correctionText.length > 30000 || answersText.length > 12000) return respond({ error: 'Review your CV interpretation again' }, 400);
+    const auth = request.headers.get('Authorization');
+    const anon = Deno.env.get('SUPABASE_ANON_KEY');
+    if (!auth?.startsWith('Bearer ') || !anon) return respond({ error: 'Sign in to confirm your CV preview' }, 401);
+    const caller = createClient(supabaseUrl, anon, { global: { headers: { Authorization: auth } }, auth: { persistSession: false } });
+    const { data: { user }, error: authError } = await caller.auth.getUser();
+    if (authError || !user?.email_confirmed_at || user.email?.toLowerCase() !== email) return respond({ error: 'Verified candidate sign-in required' }, 401);
+    previewUserId = user.id;
+    try {
+      corrections = JSON.parse(correctionText);
+      answers = JSON.parse(answersText || '[]');
+      if (!corrections || Array.isArray(corrections) || typeof corrections !== 'object' || !Array.isArray(answers)) throw new Error();
+    } catch { return respond({ error: 'Review your CV interpretation again' }, 400); }
+    const digest = await crypto.subtle.digest('SHA-256', await cv.arrayBuffer());
+    cvHash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2,'0')).join('');
+  }
   const uploadId = crypto.randomUUID();
   const storagePath = `applications/${uploadId}/${safeFileName(cv.name)}`;
   const { error: uploadError } = await admin.storage.from('candidate-private').upload(storagePath, cv, {
@@ -159,7 +187,7 @@ Deno.serve(async request => {
   });
   if (uploadError) return respond({ error: 'CV upload failed. Please try again' }, 502);
 
-  const { data, error } = await admin.rpc('submit_candidate_application', {
+  const payload = {
     p_vacancy_slug: vacancySlug,
     p_first_name: firstName,
     p_last_name: lastName,
@@ -177,7 +205,14 @@ Deno.serve(async request => {
     p_original_name: cv.name.slice(0, 255),
     p_mime_type: 'application/pdf',
     p_size_bytes: cv.size,
-  });
+  };
+  const { data, error } = previewDraft
+    ? await admin.rpc('submit_candidate_application_with_preview', {
+      p_payload: { vacancySlug,firstName,lastName,email,phone,location,education,currentStatus,yearsExperience,
+        availability,portfolioUrl,githubUrl,linkedinUrl,storagePath,originalName:cv.name.slice(0,255),mimeType:'application/pdf',sizeBytes:cv.size },
+      p_draft:previewDraft,p_user:previewUserId,p_cv_hash:cvHash,p_corrections:corrections,p_answers:answers,
+    })
+    : await admin.rpc('submit_candidate_application', payload);
 
   if (error) {
     await admin.storage.from('candidate-private').remove([storagePath]);
@@ -193,11 +228,11 @@ Deno.serve(async request => {
   }
 
   const receipt = data as { application_reference?: unknown; vacancy_title?: unknown };
-  let emailSent = false;
-  if (typeof receipt.application_reference === 'string' && typeof receipt.vacancy_title === 'string') {
-    emailSent = await sendApplicationReceiptEmail(email, firstName, receipt.application_reference, receipt.vacancy_title);
+  let emailDelivery: EmailDeliveryResult = { sent: false, reason: 'missing_configuration' };
+  if (typeof receipt.vacancy_title === 'string') {
+    emailDelivery = await sendApplicationReceiptEmail(email, firstName, receipt.vacancy_title);
   }
 
-  return respond({ ...data, email_sent: emailSent }, 201);
+  return respond({ ...data, email_sent: emailDelivery.sent, email_error: emailDelivery.reason ?? null }, 201);
 });
 

@@ -1,7 +1,7 @@
 import { PGlite } from '@electric-sql/pglite';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
-import { prepareEvidence, buildEvidenceDraft } from '../supabase/functions/suggest-cv-details/evidence.ts';
+import { prepareEvidence, buildEvidenceDraft } from '../supabase/functions/_shared/evidence.ts';
 
 const source = `Alex Example
 alex@example.invalid

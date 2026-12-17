@@ -1,14 +1,13 @@
 export type HRNavGroup = { title: string; path?: string; links?: readonly (readonly [string, string])[] };
 
 export const hrNavigation: readonly HRNavGroup[] = [
-  { title: 'Overview', path: '/hr' },
-  { title: 'Hiring approvals', path: '/hr/hiring-requests' },
-  { title: 'Approvals', path: '/hr/approvals' },
-  { title: 'Jobs & vacancies', path: '/hr/vacancies' },
-  { title: 'Candidates', path: '/hr/candidates' },
-  { title: 'Review tools', links: [
-    ['Compare candidate skills', '/hr/candidate-match'],
-    ['Hiring summary', '/hr/ai-insights'],
+  { title: 'Dashboard', path: '/hr/dashboard' },
+  { title: 'Candidates', path: '/hr/work' },
+  { title: 'Jobs', path: '/hr/jobs' },
+  { title: 'Interviews', links: [
+    ['Schedule interviews', '/hr/interviews/scheduling'],
+    ['Review interview reports', '/hr/interviews/review'],
   ] },
-  { title: 'Notifications', path: '/notifications' },
+  { title: 'Decisions', path: '/hr/decisions' },
+  { title: 'Analytics', path: '/hr/analytics' },
 ];

@@ -1,12 +1,12 @@
 import type { AppRole } from '../components/auth/AuthContext';
-export const roles: AppRole[] = ['SUPER_ADMIN', 'HR_MANAGER', 'RECRUITER', 'HIRING_MANAGER', 'INTERVIEWER', 'EMPLOYEE'];
+export const roles: AppRole[] = ['ADMIN', 'HR', 'INTERVIEWER'];
 export const roleLabel = (role: AppRole) => {
-  if (role === 'SUPER_ADMIN') return 'Admin';
-  if (role === 'HR_MANAGER') return 'HR';
-  return role.toLowerCase().split('_').map(word => word[0].toUpperCase() + word.slice(1)).join(' ');
+  if (role === 'ADMIN') return 'Admin';
+  if (role === 'INTERVIEWER') return 'Interviewer';
+  return 'HR';
 };
 export const rolePath = (role: AppRole) => {
-  if (role === 'SUPER_ADMIN') return '/admin';
-  if (role === 'HR_MANAGER') return '/hr';
-  return `/${role.toLowerCase()}`;
+  if (role === 'ADMIN') return '/admin';
+  if (role === 'INTERVIEWER') return '/interviewer/dashboard';
+  return '/hr';
 };

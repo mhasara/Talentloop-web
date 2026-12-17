@@ -102,7 +102,10 @@ await assert.rejects(db.query(`select submit_candidate_application(
 )`));
 
 await db.exec('reset role');
-const seedSql = readFileSync(new URL('../supabase/seed.sql', import.meta.url), 'utf8');
+// This regression intentionally replays the pre-simplification schema. Adapt
+// only the seed role literals for that historical enum; production seed stays current.
+const seedSql = readFileSync(new URL('../supabase/seed.sql', import.meta.url), 'utf8')
+  .replaceAll("'HR'", "'HR_MANAGER'").replaceAll("'ADMIN'", "'SUPER_ADMIN'");
 await db.exec(seedSql);
 await db.exec(seedSql);
 assert.equal((await db.query(`select count(*) count from vacancies where status='OPEN'`)).rows[0].count, 4);

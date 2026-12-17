@@ -7,14 +7,16 @@ import { roleLabel } from '../../lib/roles';
 import { useAuth } from '../auth/AuthContext';
 import { LogoutButton } from '../auth/LogoutButton';
 import './dashboard-modern.css';
+import '../../redesign.css';
 
 function MenuIcon() {
   return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg>;
 }
 
-function BellIcon() {
-  return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" /></svg>;
-}
+const interviewerNavigation = [
+  { title: 'Dashboard', path: '/interviewer/dashboard' },
+  { title: 'Availability', path: '/interviewer/availability' },
+] as const;
 
 export function DashboardLayout({ children }: PropsWithChildren) {
   const { profile } = useAuth();
@@ -22,30 +24,29 @@ export function DashboardLayout({ children }: PropsWithChildren) {
   const can = (permission: string) => profile?.permissions.includes(permission) ?? false;
   const [navigationOpen, setNavigationOpen] = useState(false);
   const roleClass = profile?.role.toLowerCase().replaceAll('_', '-') ?? 'staff';
+  const pageLinks: Array<readonly [string, string]> = [
+    ...adminNavigation.flatMap(group => [...group.links]),
+    ...hrNavigation.flatMap(group => group.path ? [[group.title, group.path] as const] : [...(group.links ?? [])]),
+  ];
+  const currentPage = pageLinks.find(([, path]) => path === location.pathname)?.[0]
+    ?? location.pathname.split('/').filter(Boolean).at(-1)?.replaceAll('-', ' ') ?? 'Overview';
 
   const closeNavigation = () => setNavigationOpen(false);
-  const roleLinks = profile?.role === 'RECRUITER'
-    ? [['Overview', '/recruiter'], ['Candidate pipeline', '/recruiter/pipeline'], ['Notifications', '/notifications']]
-    : profile?.role === 'HIRING_MANAGER'
-      ? [['Overview', '/hiring_manager'], ['Requests & reviews', '/hiring_manager/workspace'], ['Notifications', '/notifications']]
-      : profile?.role === 'INTERVIEWER'
-        ? [['Overview', '/interviewer'], ['My interviews', '/interviewer/interviews'], ['Notifications', '/notifications']]
-        : profile?.role === 'EMPLOYEE'
-          ? [['Overview', '/employee'], ['Notifications', '/notifications']]
-          : [];
   const navigation = can('admin.workspace.access')
     ? adminNavigation.map((group, index) => <div className="nav-group" key={index}>
         {group.title && <span className="nav-group-title">{group.title}</span>}
         {group.links.map(([title, path]) => <NavLink key={path} end to={path} onClick={closeNavigation}><i aria-hidden="true" />{title}</NavLink>)}
       </div>)
     : can('hr.workspace.access')
-      ? hrNavigation.map(group => group.path
-          ? <NavLink key={group.path} end to={group.path} onClick={closeNavigation}><i aria-hidden="true" />{group.title}</NavLink>
-          : <details className="nav-section" key={group.title} open={group.links?.some(([, path]) => location.pathname.startsWith(path))}>
-              <summary>{group.title}</summary>
-              <div>{group.links?.map(([title, path]) => <NavLink key={`${group.title}-${title}`} to={path} onClick={closeNavigation}><i aria-hidden="true" />{title}</NavLink>)}</div>
-            </details>)
-      : <>{roleLinks.map(([title, path], index) => <NavLink key={path} end={index === 0} to={path} onClick={closeNavigation}><i aria-hidden="true" />{title}</NavLink>)}</>;
+          ? hrNavigation.map(group => group.path
+          ? <NavLink key={group.path} end={group.path !== '/hr/jobs'} to={group.path} onClick={closeNavigation}><i aria-hidden="true" />{group.title}</NavLink>
+          : <div className="nav-group" key={group.title}>
+              <span className="nav-group-title">{group.title}</span>
+              {group.links?.map(([title, path]) => <NavLink key={`${group.title}-${title}`} end={path !== '/hr/jobs' && path !== '/hr/applications'} to={path} onClick={closeNavigation}><i aria-hidden="true" />{title}</NavLink>)}
+            </div>)
+      : can('interviewer.workspace.access')
+        ? interviewerNavigation.map(item => <NavLink key={item.path} end to={item.path} onClick={closeNavigation}><i aria-hidden="true" />{item.title}</NavLink>)
+        : null;
 
   return <div className={`app-shell dashboard-modern role-${roleClass}${navigationOpen ? ' navigation-open' : ''}`}>
     <button className="navigation-scrim" aria-label="Close navigation" onClick={closeNavigation} />
@@ -61,8 +62,8 @@ export function DashboardLayout({ children }: PropsWithChildren) {
     <main className="workspace">
       <div className="workspace-topbar">
         <button className="navigation-toggle" aria-label="Open navigation" aria-expanded={navigationOpen} onClick={() => setNavigationOpen(value => !value)}><MenuIcon /></button>
-        <div className="workspace-context"><span>Workspace</span><strong>{profile && roleLabel(profile.role)}</strong></div>
-        <div className="topbar-actions"><Link className="notification-link" to="/notifications" aria-label="Notifications"><BellIcon /></Link></div>
+        <div className="workspace-context"><span>{profile && roleLabel(profile.role)} workspace</span><strong>{currentPage}</strong></div>
+        <div className="workspace-topbar-actions"><span className="workspace-live"><i /> Workspace</span><Link to="/careers" className="workspace-careers-link">View careers <span aria-hidden="true">↗</span></Link></div>
       </div>
       <div className="workspace-content">{children}</div>
     </main>

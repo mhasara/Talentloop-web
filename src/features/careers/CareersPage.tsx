@@ -3,37 +3,37 @@ import { Link } from 'react-router-dom';
 
 import { CareersLayout, JobMeta } from './CareersLayout';
 import { candidateLocationKey, getPublicVacancies, resolveBrowserLocation, type PublicVacancy } from './careersApi';
+import { isDemoMode } from '../../lib/supabase';
 
 const smartApplyKey = 'recruitment-system-smart-apply';
 
+function savedCareerState() {
+  let saved: { firstName?: string; lastName?: string; email?: string } | null = null;
+  try { saved = JSON.parse(localStorage.getItem(smartApplyKey) ?? 'null'); }
+  catch { localStorage.removeItem(smartApplyKey); }
+  const location = sessionStorage.getItem(candidateLocationKey) ?? '';
+  return {
+    location,
+    profileName: saved ? [saved.firstName, saved.lastName].filter(Boolean).join(' ') || 'Candidate profile' : 'Candidate profile',
+    profileReady: Boolean(saved?.firstName && saved.lastName && saved.email),
+  };
+}
+
 export function CareersPage() {
+  const [savedState] = useState(savedCareerState);
   const [vacancies, setVacancies] = useState<PublicVacancy[]>([]);
   const [search, setSearch] = useState('');
   const [department, setDepartment] = useState('ALL');
-  const [location, setLocation] = useState('');
-  const [locationFilter, setLocationFilter] = useState('');
-  const [locationStatus, setLocationStatus] = useState<'locating' | 'ready' | 'unavailable'>('locating');
-  const [profileName, setProfileName] = useState('Candidate profile');
-  const [profileReady, setProfileReady] = useState(false);
+  const [location, setLocation] = useState(savedState.location);
+  const [locationFilter, setLocationFilter] = useState(savedState.location);
+  const [locationStatus, setLocationStatus] = useState<'locating' | 'ready' | 'unavailable'>(savedState.location ? 'ready' : 'locating');
+  const profileName = savedState.profileName;
+  const profileReady = savedState.profileReady;
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
   useEffect(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem(smartApplyKey) ?? 'null') as { firstName?: string; lastName?: string; email?: string } | null;
-      if (saved && typeof saved === 'object') {
-        setProfileName([saved.firstName, saved.lastName].filter(Boolean).join(' ') || 'Candidate profile');
-        setProfileReady(Boolean(saved.firstName && saved.lastName && saved.email));
-      }
-    } catch { localStorage.removeItem(smartApplyKey); }
-
-    const savedLocation = sessionStorage.getItem(candidateLocationKey);
-    if (savedLocation) {
-      setLocation(savedLocation);
-      setLocationFilter(savedLocation);
-      setLocationStatus('ready');
-      return undefined;
-    }
+    if (savedState.location) return;
     void resolveBrowserLocation()
       .then(foundLocation => {
         sessionStorage.setItem(candidateLocationKey, foundLocation);
@@ -42,13 +42,10 @@ export function CareersPage() {
         setLocationStatus('ready');
       })
       .catch(() => setLocationStatus('unavailable'));
-    return undefined;
-  }, []);
+  }, [savedState.location]);
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
-    setError('');
     void getPublicVacancies(undefined, locationFilter)
       .then(rows => { if (active) setVacancies(rows); })
       .catch(reason => { if (active) setError(reason instanceof Error ? reason.message : 'Vacancies could not be loaded.'); })
@@ -77,18 +74,25 @@ export function CareersPage() {
 
   return (
     <CareersLayout>
+      {isDemoMode && <div className="demo-mode-banner" role="status"><strong>Demo mode</strong><span>Showing local sample vacancies. Add Supabase environment variables to connect live applications.</span></div>}
       <section className="careers-hero candidate-hero">
         <div className="careers-hero-copy">
-          <span className="careers-kicker">Candidate journey center</span>
-          <h1>Find work that fits your life.</h1>
-          <p>Start with roles near you, widen the search whenever you want, and apply with a profile that remembers the details you have already shared.</p>
-          <div className="hero-actions"><a className="career-primary" href="#open-positions-title">Explore vacancies <span aria-hidden="true">&rarr;</span></a><a className="hero-secondary" href="#candidate-profile">View my profile</a></div>
+          <span className="careers-kicker">Talent intelligence for ambitious teams</span>
+          <h1>Build better teams. Discover better talent.</h1>
+          <p>Explore opportunities matched to your strengths, or help your organisation find the people who can move its work forward.</p>
+          <div className="hero-actions"><a className="career-primary" href="#open-positions-title">Explore opportunities <span aria-hidden="true">&rarr;</span></a><a className="hero-secondary" href="#candidate-profile">View my profile</a></div>
         </div>
         <div className="journey-preview" aria-label="Candidate journey steps">
-          <div className="journey-preview-heading"><span className="journey-icon">01</span><div><strong>One profile, many applications</strong><span>Save the basics once. Review before every submission.</span></div></div>
-          <div className="journey-line"><span className="journey-line-fill" /></div>
-          <div className="journey-preview-steps"><span>Discover</span><span>Quick apply</span><span>Track progress</span></div>
+          <div className="journey-preview-heading"><span className="journey-icon">AI</span><div><strong>Your next move, made clearer</strong><span>Evidence-led matching connects capability with opportunity.</span></div></div>
+          <div className="match-preview"><div><span>Role compatibility</span><strong>92%</strong></div><i><b /></i><small>Skills and goals aligned</small></div>
+          <div className="journey-preview-steps"><span>Discover</span><span>Understand</span><span>Move forward</span></div>
         </div>
+      </section>
+      <section className="platform-stats" aria-label="Platform overview">
+        <div><strong>{vacancies.length || '—'}</strong><span>Open opportunities</span></div>
+        <div><strong>3</strong><span>Ways to grow</span></div>
+        <div><strong>1</strong><span>Evidence-led profile</span></div>
+        <div><strong>100%</strong><span>Human decisions</span></div>
       </section>
 
       <section className="candidate-dashboard" aria-label="Candidate profile and actions">
@@ -103,7 +107,7 @@ export function CareersPage() {
         <div className="candidate-actions-grid">
           <a className="candidate-action-card" href="#open-positions-title"><span className="action-symbol" aria-hidden="true">⌕</span><strong>Discover jobs</strong><span>Search by title, skill, department, or place.</span></a>
           <div className="candidate-action-card"><span className="action-symbol" aria-hidden="true">↗</span><strong>Smart Apply</strong><span>Saved details and CV suggestions reduce repeat typing.</span><b>{profileReady ? 'Profile ready' : 'Starts with your first application'}</b></div>
-          <div className="candidate-action-card"><span className="action-symbol" aria-hidden="true">◷</span><strong>Stay informed</strong><span>Keep your private reference to check what happens next.</span><b>Human review at every decision</b></div>
+          <div className="candidate-action-card"><span className="action-symbol" aria-hidden="true">◷</span><strong>Stay informed</strong><span>Use your candidate account to check what happens next.</span><b>Human review at every decision</b></div>
         </div>
       </section>
 

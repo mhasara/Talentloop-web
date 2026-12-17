@@ -7,7 +7,6 @@ const legacyPermissionRoles: Record<string, string[]> = {
   'hr.capabilities.manage': ['HR_MANAGER'],
   'hr.analytics.read': ['HR_MANAGER'],
   'applications.review.all': ['HR_MANAGER'],
-  'applications.review.assigned': ['RECRUITER'],
 };
 
 export async function hasPermission(client: RpcClient, permission: string): Promise<boolean> {

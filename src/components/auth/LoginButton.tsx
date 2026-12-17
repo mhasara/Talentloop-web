@@ -4,13 +4,11 @@ import { useAuth } from './AuthContext';
 import { PasswordInput } from './PasswordInput';
 
 export function LoginButton() {
-  const { error, resetPassword, signIn, signInWithGoogle, user } = useAuth();
+  const { error, resetPassword, signIn, signInWithGoogle } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
-
-  if (user) return null;
 
   async function handleReset() {
     if (!email.trim()) {

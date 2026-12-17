@@ -34,8 +34,7 @@ Deno.serve(async (request) => {
     const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
     const fullName = typeof body.fullName === 'string' ? body.fullName.trim() : '';
     const role = body.role;
-    if (role === 'EMPLOYEE') return response({ error: 'Employee accounts require a verified hiring handoff, which is not available yet.' }, 400);
-    if (!/^\S+@\S+\.\S+$/.test(email) || email.length > 254 || fullName.length > 120 || fullName.length < 2 || !['SUPER_ADMIN', 'HR_MANAGER', 'RECRUITER', 'HIRING_MANAGER', 'INTERVIEWER', 'EMPLOYEE'].includes(String(role))) return response({ error: 'Invalid staff details' }, 400);
+    if (!/^\S+@\S+\.\S+$/.test(email) || email.length > 254 || fullName.length > 120 || fullName.length < 2 || !['SUPER_ADMIN', 'HR_MANAGER', 'INTERVIEWER'].includes(String(role))) return response({ error: 'Only Admin, HR and Interviewer accounts can be created' }, 400);
     const redirectTo = `${allowedOrigin}/auth/callback?next=/set-password`;
     const invitationMode = Deno.env.get('INVITATION_MODE') === 'email' ? 'email' : 'link';
     const { data, error } = invitationMode === 'email'
@@ -112,9 +111,8 @@ Deno.serve(async (request) => {
   if (['deactivate', 'reactivate', 'assign_role'].includes(String(operation))) {
     const userId = typeof body.userId === 'string' ? body.userId : '';
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(userId) || userId === user.id) return response({ error: 'You cannot change your own account or an invalid target' }, 400);
-    const roles = ['SUPER_ADMIN', 'HR_MANAGER', 'RECRUITER', 'HIRING_MANAGER', 'INTERVIEWER', 'EMPLOYEE'];
-    if (operation === 'assign_role' && body.role === 'EMPLOYEE') return response({ error: 'Employee accounts require a verified hiring handoff, which is not available yet.' }, 400);
-    if (operation === 'assign_role' && !roles.includes(String(body.role))) return response({ error: 'Invalid role' }, 400);
+    const roles = ['SUPER_ADMIN', 'HR_MANAGER', 'INTERVIEWER'];
+    if (operation === 'assign_role' && !roles.includes(String(body.role))) return response({ error: 'Only Admin, HR and Interviewer roles are active' }, 400);
     // Clear bans left by the previous HR implementation before restoring access.
     // If the RPC fails, the inactive profile still denies application access.
     if (operation === 'reactivate') {

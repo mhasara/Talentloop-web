@@ -1,0 +1,63 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { PGlite } from '@electric-sql/pglite';
+
+const db = new PGlite();
+const user = '00000000-0000-4000-8000-000000000011';
+const other = '00000000-0000-4000-8000-000000000012';
+const vacancy = '00000000-0000-4000-8000-000000000021';
+const candidate = '00000000-0000-4000-8000-000000000031';
+await db.exec(`create role anon; create role authenticated; create role service_role bypassrls;
+  create schema auth; create table auth.users(id uuid primary key);
+  create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
+  create table public.vacancies(id uuid primary key,slug text,status text,application_deadline date);
+  create table public.candidates(id uuid primary key,auth_user_id uuid);
+  create table public.applications(id uuid primary key default gen_random_uuid(),candidate_id uuid,vacancy_id uuid,public_reference text unique);
+  create table public.audit_logs(actor_user_id uuid,actor_type text,action text,entity_type text,entity_id text,metadata jsonb);
+  create function public.is_candidate_owner(p_candidate uuid) returns boolean language sql stable security definer as $$
+    select exists(select 1 from public.candidates where id=p_candidate and auth_user_id=auth.uid())$$;
+  create function public.can_review_application(p_application uuid) returns boolean language sql stable security definer as $$select false$$;
+  grant select on public.applications to authenticated;
+  create function public.submit_candidate_application(text,text,text,text,text,text,text,text,numeric,text,text,text,text,text,text,text,bigint)
+    returns jsonb language plpgsql as $$
+    declare ref text := 'APP-'||substr(replace(gen_random_uuid()::text,'-',''),1,20);
+    begin insert into public.applications(candidate_id,vacancy_id,public_reference)
+      values('${candidate}','${vacancy}',ref);
+      return jsonb_build_object('application_reference',ref,'vacancy_title','Test job'); end $$;
+  grant usage on schema auth to authenticated,service_role;
+  grant execute on function auth.uid() to authenticated,service_role;`);
+const migration = readFileSync(new URL('../supabase/migrations/202610060014_cv_parse_preview.sql', import.meta.url),'utf8');
+await db.exec(migration);
+await db.exec(`insert into auth.users values('${user}'),('${other}');
+  insert into public.vacancies values('${vacancy}','test-job','OPEN',current_date+10);
+  insert into public.candidates values('${candidate}','${user}');`);
+const original = {skills:['PostgreSQL'],potentialIssues:['Cloud deployment unclear']};
+const hash = 'a'.repeat(64);
+const draft = (await db.query(`select public.create_cv_parse_draft('${user}','${vacancy}','${hash}',$1,'[{"requirementId":"r1","question":"Describe deployment","why":"Unclear"}]') id`,[original])).rows[0].id;
+await db.exec(`set role authenticated; select set_config('request.jwt.claim.sub','${other}',false);`);
+assert.equal((await db.query('select count(*)::int n from public.cv_parse_drafts')).rows[0].n,0);
+await db.exec('reset role');
+const payload = {vacancySlug:'test-job',firstName:'Test',lastName:'Candidate',email:'test@example.invalid',phone:'12345678',location:'City',education:'Degree',currentStatus:'EMPLOYED',yearsExperience:2,availability:'Now',portfolioUrl:null,githubUrl:null,linkedinUrl:null,storagePath:'private/cv.pdf',originalName:'cv.pdf',mimeType:'application/pdf',sizeBytes:300};
+await assert.rejects(db.query(`select public.submit_candidate_application_with_preview($1,'${draft}','${other}','${hash}',$2,$3)`,[payload,{skills:['PostgreSQL','Docker']},[{requirementId:'r1',answer:'Deployed a project'}]]));
+assert.equal((await db.query('select count(*)::int n from public.applications')).rows[0].n,0);
+await db.query(`select public.submit_candidate_application_with_preview($1,'${draft}','${user}','${hash}',$2,$3)`,[payload,{skills:['PostgreSQL','Docker']},[{requirementId:'r1',answer:'Deployed a project'}]]);
+const row = (await db.query('select original_extraction,candidate_corrections,followup_answers from public.application_cv_interpretations')).rows[0];
+assert.deepEqual(row.original_extraction,original);
+assert.deepEqual(row.candidate_corrections.skills,['PostgreSQL','Docker']);
+assert.equal(row.followup_answers[0].answer,'Deployed a project');
+const profileMigration = readFileSync(new URL('../supabase/migrations/202610060015_candidate_cv_corrections.sql',import.meta.url),'utf8');
+await db.exec(profileMigration);
+const interpretationId=(await db.query('select id from public.application_cv_interpretations')).rows[0].id;
+await db.exec(`set role authenticated; select set_config('request.jwt.claim.sub','${other}',false);`);
+await assert.rejects(db.query(`select public.save_cv_interpretation_correction('${interpretationId}',$1)`,[{summary:'Wrong candidate'}]));
+assert.equal((await db.query('select count(*)::int n from public.cv_interpretation_revisions')).rows[0].n,0);
+await db.exec(`select set_config('request.jwt.claim.sub','${user}',false);`);
+await assert.rejects(db.query(`select public.save_cv_interpretation_correction('${interpretationId}',$1)`,[{skills:['A'.repeat(501)]}]));
+await db.query(`select public.save_cv_interpretation_correction('${interpretationId}',$1)`,[{summary:'I built backend APIs.',skills:['PostgreSQL','Docker','Node.js']}]);
+await db.exec('reset role');
+const revised=(await db.query('select corrected_data,revision_number from public.cv_interpretation_revisions')).rows[0];
+assert.equal(revised.revision_number,1);
+assert.deepEqual(revised.corrected_data.skills,['PostgreSQL','Docker','Node.js']);
+assert.deepEqual((await db.query('select original_extraction from public.application_cv_interpretations')).rows[0].original_extraction,original);
+await db.close();
+console.log('PASS: private drafts, matching candidate and CV, atomic submission, owner-only profile corrections, immutable original extraction');

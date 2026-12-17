@@ -3,6 +3,7 @@ import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import type { PropsWithChildren } from 'react';
 
 import { supabase } from '../../lib/supabase';
+import { normalizeAppRole } from '../../lib/role-mapping';
 
 type AuthContextValue = {
   session: Session | null;
@@ -10,6 +11,7 @@ type AuthContextValue = {
   isLoading: boolean;
   error: string | null;
   profile: StaffProfile | null;
+  actorRole: AppRole | 'CANDIDATE' | null;
   profileError: string | null;
   signIn: (email: string, password: string) => Promise<void>;
   signInWithGoogle: () => Promise<void>;
@@ -17,7 +19,7 @@ type AuthContextValue = {
   resetPassword: (email: string) => Promise<void>;
 };
 
-export type AppRole = 'SUPER_ADMIN' | 'HR_MANAGER' | 'RECRUITER' | 'HIRING_MANAGER' | 'INTERVIEWER' | 'EMPLOYEE';
+export type AppRole = 'ADMIN' | 'HR' | 'INTERVIEWER';
 
 export type StaffProfile = {
   user_id: string;
@@ -31,14 +33,10 @@ export type StaffProfile = {
 };
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
-const appRoles: AppRole[] = ['SUPER_ADMIN', 'HR_MANAGER', 'RECRUITER', 'HIRING_MANAGER', 'INTERVIEWER', 'EMPLOYEE'];
 const legacyWorkspacePermission: Record<AppRole, string> = {
-  SUPER_ADMIN: 'admin.workspace.access',
-  HR_MANAGER: 'hr.workspace.access',
-  RECRUITER: 'recruitment.workspace.access',
-  HIRING_MANAGER: 'hiring_manager.workspace.access',
+  ADMIN: 'admin.workspace.access',
+  HR: 'hr.workspace.access',
   INTERVIEWER: 'interviewer.workspace.access',
-  EMPLOYEE: 'employee.workspace.access',
 };
 let accessRpcMissing = false;
 
@@ -46,14 +44,13 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
-function isAppRole(value: unknown): value is AppRole {
-  return typeof value === 'string' && appRoles.includes(value as AppRole);
-}
-
 function parseStaffProfile(value: unknown, expectedUserId: string): StaffProfile | null {
+  const role = isRecord(value) ? normalizeAppRole(value.role) : null;
+  const roles = isRecord(value) && Array.isArray(value.roles)
+    ? value.roles.map(normalizeAppRole).filter((item): item is AppRole => item !== null)
+    : [];
   if (!isRecord(value) || value.user_id !== expectedUserId || typeof value.email !== 'string'
-    || typeof value.full_name !== 'string' || !isAppRole(value.role) || value.is_active !== true
-    || !Array.isArray(value.roles) || !value.roles.every(isAppRole)
+    || typeof value.full_name !== 'string' || !role || value.is_active !== true
     || !Array.isArray(value.permissions) || !value.permissions.every(item => typeof item === 'string')) return null;
   const department = value.department;
   if (department !== null && (!isRecord(department) || typeof department.id !== 'string'
@@ -62,8 +59,8 @@ function parseStaffProfile(value: unknown, expectedUserId: string): StaffProfile
     user_id: value.user_id,
     email: value.email,
     full_name: value.full_name,
-    role: value.role,
-    roles: value.roles,
+    role,
+    roles: roles as AppRole[],
     permissions: value.permissions,
     department: department ? { id: department.id as string, name: department.name as string, slug: department.slug as string } : null,
     is_active: true,
@@ -75,7 +72,8 @@ async function loadLegacyAccess(userId: string) {
     .select('user_id,email,full_name,role,is_active')
     .eq('user_id', userId)
     .maybeSingle();
-  if (legacy.error || !legacy.data?.is_active || !isAppRole(legacy.data.role)) {
+  const role = normalizeAppRole(legacy.data?.role);
+  if (legacy.error || !legacy.data?.is_active || !role) {
     return { profile: null, error: legacy.error };
   }
   return {
@@ -83,9 +81,9 @@ async function loadLegacyAccess(userId: string) {
       user_id: legacy.data.user_id,
       email: legacy.data.email,
       full_name: legacy.data.full_name,
-      role: legacy.data.role,
-      roles: [legacy.data.role],
-      permissions: [legacyWorkspacePermission[legacy.data.role]],
+      role,
+      roles: [role],
+      permissions: [legacyWorkspacePermission[role]],
       department: null,
       is_active: true,
     },
@@ -112,6 +110,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
   const [profileUserId, setProfileUserId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [profile, setProfile] = useState<StaffProfile | null>(null);
+  const [actorRole, setActorRole] = useState<AppRole | 'CANDIDATE' | null>(null);
   const [profileError, setProfileError] = useState<string | null>(null);
 
   // oxlint-disable-next-line react/set-state-in-effect -- auth state is synchronized from Supabase.
@@ -135,6 +134,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
     const userId = session?.user.id;
     if (!userId) {
       setProfile(null);
+      setActorRole(null);
       setProfileError(null);
       setProfileUserId(null);
       setIsProfileLoading(false);
@@ -142,19 +142,24 @@ export function AuthProvider({ children }: PropsWithChildren) {
     }
 
     let ignore = false;
+    setProfile(null);
+    setActorRole(null);
+    setProfileError(null);
     setIsProfileLoading(true);
-    void loadCurrentAccess(userId)
-      .then(({ profile: loadedProfile, error: profileLoadError }) => {
+    void Promise.all([loadCurrentAccess(userId), supabase.rpc('current_actor_role')])
+      .then(([{ profile: loadedProfile, error: profileLoadError }, actorResult]) => {
         if (ignore) return;
+        const candidate = !loadedProfile && actorResult.data === 'CANDIDATE';
+        setActorRole(candidate ? 'CANDIDATE' : loadedProfile?.role ?? null);
         if (profileLoadError) {
           setProfile(null);
           const databaseSetupMissing = ['42P01', '42501', 'PGRST202', 'PGRST205'].includes(profileLoadError.code ?? '');
-          setProfileError(databaseSetupMissing
+          setProfileError(candidate ? null : databaseSetupMissing
             ? 'The staff database setup is incomplete. Apply the Recruitment System Supabase migration, then try again.'
             : 'Your staff profile could not be loaded. Contact your administrator.');
         } else if (!loadedProfile) {
           setProfile(null);
-          setProfileError('This account has no Recruitment System staff access. Contact your administrator.');
+          setProfileError(candidate ? null : 'This account has no Recruitment System staff access. Contact your administrator.');
         } else {
           setProfile(loadedProfile);
           setProfileError(null);
@@ -172,11 +177,13 @@ export function AuthProvider({ children }: PropsWithChildren) {
     if (!userId) return;
     let ignore = false;
     async function refreshAccess() {
-      const { profile: loadedProfile, error: refreshError } = await loadCurrentAccess(userId!);
+      const [{ profile: loadedProfile, error: refreshError }, actorResult] = await Promise.all([loadCurrentAccess(userId!), supabase.rpc('current_actor_role')]);
       if (ignore) return;
+      const candidate = !loadedProfile && actorResult.data === 'CANDIDATE';
+      setActorRole(candidate ? 'CANDIDATE' : loadedProfile?.role ?? null);
       if (refreshError || !loadedProfile) {
         setProfile(null);
-        setProfileError('Account access is unavailable. Contact your administrator.');
+        setProfileError(candidate ? null : 'Account access is unavailable. Contact your administrator.');
       } else {
         setProfile(loadedProfile);
         setProfileError(null);
@@ -198,6 +205,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
     isLoading,
     error,
     profile,
+    actorRole,
     profileError,
     async signIn(email, password) {
       setError(null);
@@ -212,7 +220,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
       const { error: signInError } = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: {
-          redirectTo: `${window.location.origin}/auth/callback?next=/`,
+          redirectTo: `${window.location.origin}/auth/callback?next=/login`,
         },
       });
       if (signInError) {
@@ -238,7 +246,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
         throw resetError;
       }
     },
-  }), [error, isLoading, profile, profileError, session]);
+  }), [actorRole, error, isLoading, profile, profileError, session]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

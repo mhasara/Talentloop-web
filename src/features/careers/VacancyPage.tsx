@@ -42,7 +42,7 @@ export function VacancyPage() {
               <aside className="apply-panel">
                 <span className="careers-kicker">Interested?</span>
                 <h2>Apply for this role</h2>
-                <p>Submit your details and PDF CV. You will receive a private application reference.</p>
+                <p>Submit your details and PDF CV, then use your candidate account to follow every update.</p>
                 <Link className="career-primary" to={`/apply/${vacancy.slug}`}>Start application</Link>
                 <small>Applications close {new Date(`${vacancy.application_deadline}T00:00:00`).toLocaleDateString()}.</small>
               </aside>

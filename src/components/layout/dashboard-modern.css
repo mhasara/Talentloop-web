@@ -97,6 +97,36 @@
 .text-link:hover, .request-title:hover { text-decoration: underline; }
 .text-button { border: 0; padding: 4px; background: transparent; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
 .hr-overview .error-banner { margin-bottom: 24px; }
+.hr-attention-strip { display: flex; flex-wrap: wrap; gap: 12px 24px; padding: 16px 20px; margin: -14px 0 32px; border: 1px solid var(--line); border-radius: 10px; background: #f4f8fc; color: var(--muted); font-size: 13px; }
+.hr-attention-strip strong { color: var(--ink); font-size: 17px; margin-right: 5px; }
+.hr-function-section { margin-bottom: 32px; }
+.hr-function-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.hr-function-card { padding: 22px; min-width: 0; }
+.hr-function-heading { display: flex; align-items: flex-start; gap: 14px; margin-bottom: 18px; }
+.hr-function-heading > span { display: grid; place-items: center; flex: 0 0 34px; height: 34px; border-radius: 50%; background: #dbeeff; color: #0870d1; font-weight: 700; }
+.hr-function-heading h3 { margin: 0 0 4px; font-size: 17px; }
+.hr-function-heading p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
+.hr-function-actions { display: grid; gap: 8px; }
+.hr-function-action { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-width: 0; padding: 13px 14px; border: 1px solid var(--line); border-radius: 8px; background: white; color: var(--ink); text-decoration: none; }
+.hr-function-action[href]:hover, .hr-function-action[href]:focus-visible { border-color: #68a8e8; background: #f7fbff; }
+.hr-function-action span:first-child { display: grid; gap: 3px; min-width: 0; }
+.hr-function-action strong { font-size: 13px; }
+.hr-function-action small { color: var(--muted); font-size: 12px; line-height: 1.4; }
+.hr-action-end { display: flex; align-items: center; gap: 8px; flex: none; color: var(--primary); }
+.hr-action-end b { font-size: 18px; }
+.hr-function-action em { flex: none; padding: 4px 7px; border-radius: 4px; background: #e8f3ff; color: #126bb4; font-size: 10px; font-style: normal; font-weight: 700; text-transform: uppercase; }
+.hr-function-pending { background: #f7f8fa; }
+.hr-function-pending em { background: #e9edf1; color: #647386; }
+.capability-review, .capability-decision { margin-top: 18px; padding: 18px; border: 1px solid var(--line); border-radius: 8px; background: #f7fbff; }
+.capability-review h3, .capability-decision h3 { margin: 0 0 8px; font-size: 15px; }
+.capability-review ul { margin: 6px 0 12px; padding-left: 22px; }
+.capability-decision { display: grid; gap: 12px; }
+.capability-decision p { margin: 0; }
+.capability-decision label { display: grid; gap: 5px; }
+.capability-decision .primary-button { justify-self: start; }
+@media (max-width: 900px) { .hr-function-grid { grid-template-columns: 1fr; } }
+.hr-command-priorities{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:22px}.hr-command-priorities a{display:grid;gap:10px;padding:18px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink);text-decoration:none}.hr-command-priorities a:hover{border-color:#6fa8da;background:#f6fbff}.hr-command-priorities span{color:var(--muted);font-size:12px}.hr-command-priorities strong{font-size:30px;line-height:1}.hr-command-priorities small{color:var(--primary)}.hr-command-grid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(290px,.7fr);gap:18px;align-items:start;margin-bottom:26px}.hr-command-grid>.admin-card,.hr-command-side>.admin-card{min-width:0}.hr-command-grid h2{margin:0 0 12px;font-size:19px}.hr-command-side{display:grid;gap:18px}.hr-command-ats-links{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:20px 0}.hr-command-ats-links a{display:grid;gap:5px;padding:12px;border:1px solid var(--line);border-radius:8px;color:var(--ink);text-decoration:none}.hr-command-ats-links a:hover{border-color:#6fa8da}.hr-command-ats-links strong{font-size:21px}.hr-command-ats-links span{font-size:11px;color:var(--muted)}.hr-command-list h3{font-size:14px}.hr-command-list>a,.hr-command-request{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-top:1px solid var(--line);color:var(--ink);text-decoration:none}.hr-command-list>a:hover,.hr-command-request:hover{color:var(--primary)}.hr-command-list>a span{display:grid;gap:4px}.hr-command-list small,.hr-command-request span{color:var(--muted);font-size:12px}.hr-command-list em{color:var(--primary);font-size:11px;font-style:normal}.hr-command-request{display:grid;gap:4px}.hr-command-mini-links{display:grid;gap:8px;margin-top:12px}.hr-command-mini-links a{display:flex;justify-content:space-between;padding:9px 11px;border-radius:7px;background:#f3f8fc;color:var(--ink);text-decoration:none;font-size:12px}.hr-command-steps{display:grid;gap:9px;margin:15px 0;padding-left:23px}.hr-command-steps a{color:var(--primary)}.hr-command-modules{margin-bottom:24px}.hr-command-module-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.hr-command-module-grid a{display:grid;gap:6px;padding:18px;border:1px solid var(--line);border-radius:9px;background:white;color:var(--ink);text-decoration:none}.hr-command-module-grid a:hover{border-color:#6fa8da}.hr-command-module-grid strong{font-size:13px}.hr-command-module-grid span{color:var(--muted);font-size:12px}.hr-command-future p{margin-bottom:0;color:var(--muted)}
+@media(max-width:1100px){.hr-command-priorities{grid-template-columns:repeat(2,minmax(0,1fr))}.hr-command-grid{grid-template-columns:1fr}}@media(max-width:700px){.hr-command-module-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.hr-command-ats-links{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:470px){.hr-command-priorities,.hr-command-module-grid{grid-template-columns:1fr}}
 @media (max-width: 1100px) {
   .dashboard-modern { grid-template-columns: 240px minmax(0, 1fr); }
   .dashboard-modern .sidebar { width: 240px; }
@@ -139,6 +169,9 @@
 }
 
 /* CV assistance keeps suggestions separate until HR accepts the draft. */
+.hr-requirement-evaluation { padding: 14px 0; border-top: 1px solid #dfe6ed; }
+.hr-requirement-evaluation h4 { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0 0 8px; }
+.hr-requirement-evaluation p { margin: 5px 0; line-height: 1.5; }
 .cv-evidence-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .dashboard-modern .cv-suggest-button { display: inline-flex; align-items: center; gap: 7px; color: var(--primary); background: var(--soft); border-color: #c5dcf3; font-size: 13px; font-weight: 600; }
 .cv-suggest-button svg { width: 17px; height: 17px; flex-shrink: 0; }

@@ -1,0 +1,9 @@
+import { useState,type FormEvent } from 'react';
+import { supabase } from '../../lib/supabase';
+
+type Source={id:string;kind:string;text:string};
+export function HREvidenceAssistant({applicationId}:{applicationId:string}){
+  const [question,setQuestion]=useState(''),[answer,setAnswer]=useState(''),[sources,setSources]=useState<Source[]>([]),[busy,setBusy]=useState(false),[error,setError]=useState('');
+  async function ask(event:FormEvent){event.preventDefault();setBusy(true);setError('');setAnswer('');setSources([]);const {data,error:invokeError}=await supabase.functions.invoke('hr-evidence-assistant',{body:{applicationId,question:question.trim()}});if(invokeError||data?.error)setError(data?.error??'Assistant unavailable.');else{setAnswer(data.answer);setSources(data.sources??[]);}setBusy(false);}
+  return <section className="admin-card hr-evidence-panel"><div className="section-heading"><div><span className="eyebrow">Contextual assistant</span><h2>Ask about this application</h2></div></div><p>Uses only structured evidence in your HR scope. Check the cited records before acting; HR makes every decision.</p><form className="hr-decision-form" onSubmit={event=>void ask(event)}><label>Evidence question<input required minLength={4} maxLength={300} value={question} onChange={event=>setQuestion(event.target.value)} placeholder="Why is the architecture requirement partial?"/></label><button className="primary-button" disabled={busy||question.trim().length<4}>{busy?'Reviewing…':'Ask assistant'}</button></form>{error&&<p role="alert" className="error-banner">{error}</p>}{answer&&<div className="hr-history-list"><p>{answer}</p><details><summary>Sources used</summary>{sources.map(source=><p key={source.id}><strong>{source.kind.replaceAll('_',' ')}:</strong> {source.text}</p>)}</details></div>}</section>;
+}
